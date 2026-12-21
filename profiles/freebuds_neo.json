@@ -1,0 +1,207 @@
+{
+  "model": "HUAWEI FreeBuds Neo",
+  "modalias": "bluetooth:v027Dp4118d0000",
+  "hardwareVersionObserved": "HL1SAKM2_Ver.A",
+  "firmwareVersionObserved": "HarmonyOS 7.0.0.298(F003H003C90)",
+  "sppUuid": "00001101-0000-1000-8000-00805f9b34fb",
+  "rfcommChannel": 1,
+  "checksum": "crc16-xmodem-be",
+  "commands": {
+    "deviceInfo": {
+      "status": "verified_live",
+      "get": "0x0107",
+      "tags": {
+        "3": "hardwareVersion",
+        "7": "firmwareVersion",
+        "9": "caseSerial",
+        "10": "modelIdFull",
+        "15": "modelIdShort",
+        "24": "earbudSerials",
+        "27": "leftMac",
+        "32": "primaryMac",
+        "34": "rightMac"
+      }
+    },
+    "battery": {
+      "status": "verified_live",
+      "get": "0x0108",
+      "getParams": [1, 2, 3],
+      "notify": "0x0127",
+      "tags": {
+        "1": "globalPercent",
+        "2": "perUnitPercent_L_R_Case",
+        "3": "chargingFlags_L_R_Case"
+      }
+    },
+    "anc": {
+      "status": "verified_live",
+      "get": "0x2B2A",
+      "getParams": [1, 2],
+      "notify": "0x2B2A",
+      "set": "0x2B04",
+      "modes": {
+        "0": "off",
+        "1": "cancellation",
+        "2": "awareness"
+      },
+      "cancelLevels": {
+        "0": "general",
+        "1": "cozy",
+        "2": "ultra",
+        "3": "dynamic"
+      },
+      "awarenessLevels": {
+        "1": "voice_boost",
+        "2": "normal"
+      }
+    },
+    "inEarState": {
+      "status": "verified_live",
+      "get": "0x2B25",
+      "getParams": [1, 2],
+      "notify": "0x2B03",
+      "tags": {
+        "1": "leftInEar",
+        "2": "rightInEar"
+      }
+    },
+    "wearDetection": {
+      "status": "verified_live",
+      "get": "0x2B11",
+      "getParams": [1],
+      "set": "0x2B10",
+      "tags": {
+        "1": "enabled_0_off_1_on"
+      }
+    },
+    "equalizer": {
+      "status": "verified_live",
+      "get": "0x2B4A",
+      "getParams": [1, 2, 3, 4, 5, 6, 7, 8],
+      "set": "0x2B49",
+      "observedBuiltInIds": [5, 2, 3, 9, 25],
+      "builtInPresets": {
+        "2": "bass_boost",
+        "3": "treble_boost",
+        "5": "default",
+        "9": "voices",
+        "25": "preset_25_verify_label"
+      },
+      "customEqSupported": true,
+      "customBands": 10,
+      "customMaxSlots": 3,
+      "customLabelMaxBytes": 24
+    },
+    "spatialAudio": {
+      "status": "verified_live",
+      "cmd": "0x2BB4",
+      "featureId": 24,
+      "tags": {
+        "2": {
+          "name": "mode",
+          "values": {
+            "0": "off",
+            "1": "head_tracking",
+            "2": "fixed"
+          }
+        },
+        "3": {
+          "name": "effect",
+          "values": {
+            "0": "default",
+            "1": "theater",
+            "2": "cinema",
+            "3": "concert_hall"
+          }
+        }
+      }
+    },
+    "featureSwitches": {
+      "status": "verified_live",
+      "cmd": "0x2BB4",
+      "features": {
+        "conversationAwareness": {
+          "featureId": 27,
+          "status": "verified_live"
+        },
+        "singleBudAnc": {
+          "featureId": 5,
+          "status": "verified_live"
+        },
+        "adaptiveAudio": {
+          "featureId": 2,
+          "supported": false
+        }
+      }
+    },
+    "soundQualityPriority": {
+      "status": "verified_live",
+      "get": "0x2BA3",
+      "getParams": [1],
+      "responseTag": 2,
+      "set": "0x2BA2",
+      "options": {
+        "0": "connection_priority",
+        "1": "sound_quality_ldac"
+      }
+    },
+    "lowLatency": {
+      "status": "verified_live",
+      "cmd": "0x2B6C",
+      "readTag": 2,
+      "writeTag": 1,
+      "values": {
+        "0": "off",
+        "1": "on"
+      }
+    },
+    "dualConnect": {
+      "status": "verified_live",
+      "toggleGet": "0x2B2F",
+      "toggleSet": "0x2B2E",
+      "enumerate": "0x2B31",
+      "enumerateParams": [[1, ""]],
+      "setPreferred": "0x2B32",
+      "execute": "0x2B33",
+      "executeActions": {
+        "1": "connect",
+        "2": "disconnect",
+        "3": "unpair",
+        "4": "enable_auto",
+        "5": "disable_auto"
+      },
+      "changeEvent": "0x2B36",
+      "rowTags": {
+        "2": "totalCount",
+        "3": "index",
+        "4": "mac",
+        "5": "connState",
+        "7": "preferred",
+        "8": "autoConnect",
+        "9": "nameUtf8"
+      }
+    },
+    "gestures": {
+      "status": "verified_live",
+      "doubleTap": { "get": "0x0120", "set": "0x011F" },
+      "tripleTap": { "get": "0x0126", "set": "0x0125" },
+      "longTap": { "get": "0x2B17", "set": "0x2B16" },
+      "ancCycle": { "get": "0x2B19", "set": "0x2B18" },
+      "swipe": { "get": "0x2B1F", "set": "0x2B1E" }
+    },
+    "voiceLanguage": {
+      "status": "verified_live",
+      "get": "0x0C02",
+      "getParams": [1, 2],
+      "set": "0x0C01",
+      "observedLocales": ["zh-CN", "en-GB"]
+    },
+    "findEarbuds": {
+      "status": "not_captured_yet",
+      "note": "Honor command 0x2B74/0x2B76 returned error 0x000186A3 on Huawei FreeBuds Neo"
+    },
+    "earTipFitTest": {
+      "status": "not_captured_yet"
+    }
+  }
+}
