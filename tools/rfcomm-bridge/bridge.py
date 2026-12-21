@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Zero-dependency WebSocket <-> Bluetooth RFCOMM bridge for HUAWEI FreeBuds Neo.
-Allows any browser (Firefox, Chrome, Edge) to talk directly to paired FreeBuds Neo
-on Linux/Windows over native AF_BLUETOOTH RFCOMM sockets.
+Zero-dependency WebSocket <-> Bluetooth RFCOMM shared hub for HUAWEI FreeBuds Neo.
+Allows any browser (Firefox, Chrome, Edge) to talk to paired FreeBuds Neo
+on Linux/Windows over a single shared AF_BLUETOOTH RFCOMM socket, preventing
+"Device or resource busy" errors across page refreshes, Vite HMR, or multiple tabs.
 
 Usage:
   python3 tools/rfcomm-bridge/bridge.py [--mac E4:DC:43:0A:78:38] [--channel 1] [--port 17420]
@@ -47,6 +48,12 @@ def encode_ws_frame(payload: bytes, opcode: int = 0x2) -> bytes:
     return bytes(header) + payload
 
 
+def encode_ws_close(code: int, reason: str) -> bytes:
+    reason_bytes = reason.encode("utf-8", errors="ignore")[:120]
+    payload = struct.pack("!H", code) + reason_bytes
+    return encode_ws_frame(payload, opcode=0x8)
+
+
 async def read_ws_frame(reader: asyncio.StreamReader) -> tuple[int, bytes] | None:
     try:
         hdr = await reader.readexactly(2)
@@ -70,13 +77,136 @@ async def read_ws_frame(reader: asyncio.StreamReader) -> tuple[int, bytes] | Non
     return opcode, bytes(payload)
 
 
+class RfcommHub:
+    def __init__(self, mac: str, channel: int) -> None:
+        self.mac = mac
+        self.channel = channel
+        self.sock: socket.socket | None = None
+        self.clients: set[asyncio.StreamWriter] = set()
+        self._connect_lock = asyncio.Lock()
+        self._write_lock = asyncio.Lock()
+        self._reader_task: asyncio.Task[None] | None = None
+        self._idle_close_task: asyncio.Task[None] | None = None
+
+    async def add_client(self, writer: asyncio.StreamWriter) -> None:
+        if self._idle_close_task is not None:
+            self._idle_close_task.cancel()
+            self._idle_close_task = None
+        self.clients.add(writer)
+        await self.ensure_connected()
+
+    async def remove_client(self, writer: asyncio.StreamWriter) -> None:
+        self.clients.discard(writer)
+        if not self.clients and self.sock is not None:
+            # 2-second grace window so Vite HMR / page refreshes reuse the live socket
+            if self._idle_close_task is not None:
+                self._idle_close_task.cancel()
+            self._idle_close_task = asyncio.create_task(self._close_after_grace())
+
+    async def _close_after_grace(self) -> None:
+        try:
+            await asyncio.sleep(2.0)
+            if not self.clients:
+                await self.close_rfcomm()
+        except asyncio.CancelledError:
+            pass
+
+    async def ensure_connected(self) -> None:
+        async with self._connect_lock:
+            if self.sock is not None:
+                return
+
+            loop = asyncio.get_running_loop()
+            last_err: Exception | None = None
+            for attempt in range(3):
+                sock: socket.socket | None = None
+                try:
+                    print(f"[bridge] Opening RFCOMM {self.mac} ch {self.channel} (attempt {attempt + 1})...")
+                    sock = socket.socket(
+                        socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM
+                    )
+                    sock.setblocking(False)
+                    await asyncio.wait_for(
+                        loop.sock_connect(sock, (self.mac, self.channel)), timeout=5.0
+                    )
+                    self.sock = sock
+                    self._reader_task = asyncio.create_task(self._bt_reader_loop())
+                    print(f"[bridge] RFCOMM connected to {self.mac} (channel {self.channel})")
+                    return
+                except Exception as exc:
+                    last_err = exc
+                    if sock is not None:
+                        try:
+                            sock.close()
+                        except Exception:
+                            pass
+                    await asyncio.sleep(0.4)
+
+            raise RuntimeError(f"RFCOMM connect failed: {last_err}")
+
+    async def close_rfcomm(self) -> None:
+        if self._reader_task is not None:
+            self._reader_task.cancel()
+            self._reader_task = None
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except Exception:
+                pass
+            self.sock = None
+            print("[bridge] RFCOMM socket closed.")
+
+    async def write(self, payload: bytes) -> None:
+        async with self._write_lock:
+            if self.sock is None:
+                await self.ensure_connected()
+            assert self.sock is not None
+            loop = asyncio.get_running_loop()
+            await loop.sock_sendall(self.sock, payload)
+
+    async def _bt_reader_loop(self) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            while self.sock is not None:
+                data = await loop.sock_recv(self.sock, 4096)
+                if not data:
+                    break
+                frame = encode_ws_frame(data, opcode=0x2)
+                dead: list[asyncio.StreamWriter] = []
+                for w in list(self.clients):
+                    try:
+                        w.write(frame)
+                        await w.drain()
+                    except Exception:
+                        dead.append(w)
+                for w in dead:
+                    self.clients.discard(w)
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:
+            print(f"[bridge] RFCOMM read loop ended: {exc}", file=sys.stderr)
+        finally:
+            if self.sock is not None:
+                try:
+                    self.sock.close()
+                except Exception:
+                    pass
+                self.sock = None
+            for w in list(self.clients):
+                try:
+                    w.write(encode_ws_close(1011, "RFCOMM connection dropped"))
+                    await w.drain()
+                    w.close()
+                except Exception:
+                    pass
+            self.clients.clear()
+
+
 async def handle_client(
     reader: asyncio.StreamReader,
     writer: asyncio.StreamWriter,
-    mac: str,
-    channel: int,
+    hub: RfcommHub,
 ) -> None:
-    rfcomm_sock: socket.socket | None = None
     try:
         raw_req = await reader.readuntil(b"\r\n\r\n")
         req_text = raw_req.decode("utf-8", errors="ignore")
@@ -99,54 +229,36 @@ async def handle_client(
         writer.write(resp.encode("ascii"))
         await writer.drain()
 
-        print(f"[bridge] WS client connected -> opening RFCOMM {mac} ch {channel}...")
-        rfcomm_sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
-        rfcomm_sock.setblocking(False)
-        loop = asyncio.get_running_loop()
-        await asyncio.wait_for(loop.sock_connect(rfcomm_sock, (mac, channel)), timeout=5.0)
-        print(f"[bridge] RFCOMM connected to {mac} (channel {channel})")
+        print(f"[bridge] WS client connected (active={len(hub.clients) + 1})")
+        await hub.add_client(writer)
 
-        async def bt_to_ws() -> None:
-            while True:
-                data = await loop.sock_recv(rfcomm_sock, 4096)
-                if not data:
-                    break
-                writer.write(encode_ws_frame(data, opcode=0x2))
+        while True:
+            frame = await read_ws_frame(reader)
+            if frame is None:
+                break
+            opcode, payload = frame
+            if opcode == 0x8:  # close
+                break
+            if opcode == 0x9:  # ping -> pong
+                writer.write(encode_ws_frame(payload, opcode=0xA))
                 await writer.drain()
-
-        async def ws_to_bt() -> None:
-            while True:
-                frame = await read_ws_frame(reader)
-                if frame is None:
-                    break
-                opcode, payload = frame
-                if opcode == 0x8:  # close
-                    break
-                if opcode == 0x9:  # ping -> pong
-                    writer.write(encode_ws_frame(payload, opcode=0xA))
-                    await writer.drain()
-                elif opcode in (0x1, 0x2):  # text / binary
-                    await loop.sock_sendall(rfcomm_sock, payload)
-
-        t1 = asyncio.create_task(bt_to_ws())
-        t2 = asyncio.create_task(ws_to_bt())
-        done, pending = await asyncio.wait({t1, t2}, return_when=asyncio.FIRST_COMPLETED)
-        for p in pending:
-            p.cancel()
-    except Exception as e:
-        print(f"[bridge] Connection error: {e}", file=sys.stderr)
+            elif opcode in (0x1, 0x2):  # text / binary
+                await hub.write(payload)
+    except Exception as exc:
+        print(f"[bridge] Client error: {exc}", file=sys.stderr)
+        try:
+            writer.write(encode_ws_close(1011, str(exc)))
+            await writer.drain()
+        except Exception:
+            pass
     finally:
-        if rfcomm_sock is not None:
-            try:
-                rfcomm_sock.close()
-            except Exception:
-                pass
+        await hub.remove_client(writer)
         try:
             writer.close()
             await writer.wait_closed()
         except Exception:
             pass
-        print("[bridge] Client disconnected; RFCOMM socket closed.")
+        print(f"[bridge] WS client disconnected (active={len(hub.clients)})")
 
 
 async def main() -> None:
@@ -159,11 +271,15 @@ async def main() -> None:
 
     mac = args.mac or find_freebuds_mac()
     if not mac:
-        print("Error: Could not auto-detect FreeBuds Neo. Pass --mac XX:XX:XX:XX:XX:XX", file=sys.stderr)
+        print(
+            "Error: Could not auto-detect FreeBuds Neo. Pass --mac XX:XX:XX:XX:XX:XX",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
+    hub = RfcommHub(mac, args.channel)
     server = await asyncio.start_server(
-        lambda r, w: handle_client(r, w, mac, args.channel),
+        lambda r, w: handle_client(r, w, hub),
         args.host,
         args.port,
     )

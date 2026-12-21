@@ -14,7 +14,10 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "daisyui": "^5.8.3",
     "svelte": "^5.25.0",
+    "tailwindcss": "^4.3.5",
     "vite": "^6.2.0"
   }
 }

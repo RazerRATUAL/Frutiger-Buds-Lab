@@ -14,3 +14,21 @@ Cross-platform **Web (Web Serial PWA)** and **Lightweight Native Desktop (Tauri 
 - Gestures: Double-Tap, Triple-Tap, Long-Tap, ANC Cycle, Swipe
 - Voice Prompt Language (`0x0C02` / `0x0C01`)
 
+## Second Part - Web Companion App (Frutiger Aero + DaisyUI)
+- Built with **Svelte 5**, **Tailwind CSS v4**, and **DaisyUI v5** in a Nebula Pink Frutiger Aero theme matching the earbuds.
+- Live hardware sync over a zero-dependency Python WebSocket ↔ `AF_BLUETOOTH` RFCOMM bridge (`tools/rfcomm-bridge/bridge.py`) or Web Serial API (`navigator.serial`).
+- Full 6-tab companion experience: **Overview** (L/R/Case battery rings, in-ear detection, ANC/Awareness controls), **Sound & EQ** (10-band custom curve + Spatial Audio + LDAC priority), **Gestures**, **Multipoint**, **Smart & Device**, and **0x5A Debug Console**.
+
+## How to Run Locally
+```bash
+npm install
+npm run bridge   # Terminal 1: native Linux RFCOMM bridge
+npm run dev      # Terminal 2: open http://localhost:5173
+```
+
+Run the protocol test suite:
+```bash
+npm test
+```
+
+

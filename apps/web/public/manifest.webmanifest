@@ -3,7 +3,14 @@
   "short_name": "FreeBuds Neo",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b0f17",
-  "theme_color": "#0b0f17",
+  "background_color": "#F0E0DE",
+  "theme_color": "#F0E0DE",
+  "icons": [
+    {
+      "src": "/assets/applogo.jpg",
+      "sizes": "736x736",
+      "type": "image/jpeg"
+    }
+  ],
   "description": "Lightweight companion app for HUAWEI FreeBuds Neo with HarmonyOS feature parity."
 }

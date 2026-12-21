@@ -23,8 +23,13 @@
     isWebSerialSupported,
   } from '@freebuds/transport-webserial';
   import { onDestroy, onMount } from 'svelte';
+  import AeroBackdrop from './components/AeroBackdrop.svelte';
+  import BatteryRing from './components/BatteryRing.svelte';
+  import EarbudsHero from './components/EarbudsHero.svelte';
+  import EqCurve from './components/EqCurve.svelte';
 
-  type TabId = 'overview' | 'sound' | 'controls' | 'multipoint' | 'smart' | 'debug';
+  type TabId = 'overview' | 'sound' | 'controls' | 'devices' | 'settings';
+  type AeroTheme = 'frutiger-aero' | 'frutiger-dusk';
 
   interface LocalEqLibraryItem {
     name: string;
@@ -33,10 +38,26 @@
   }
 
   const LOCAL_EQ_KEY = 'fbneo_local_eq_library';
+  const THEME_KEY = 'fbneo_theme';
+
+  const ANC_LEVEL_META: Record<AncCancelLevel, { title: string; desc: string }> = {
+    dynamic: { title: 'Dynamic', desc: 'Adapts automatically to your surroundings' },
+    ultra: { title: 'Ultra', desc: 'Maximum suppression for flights & transit' },
+    general: { title: 'General', desc: 'Balanced cancellation for offices & cafes' },
+    cozy: { title: 'Cozy', desc: 'Gentle reduction for quiet rooms' },
+  };
+
+  const STAGE_META: Record<SpatialAudioEffect, { title: string; desc: string }> = {
+    default: { title: 'Default', desc: 'Natural balanced stage' },
+    theater: { title: 'Theater', desc: 'Wide room acoustics' },
+    cinema: { title: 'Cinema', desc: 'Deep surround punch' },
+    concert_hall: { title: 'Concert Hall', desc: 'Airy live resonance' },
+  };
 
   const client = new FreeBudsClient(typeof localStorage !== 'undefined' ? localStorage : null);
   let fb: FreeBudsState = $state(createInitialState());
   let activeTab: TabId = $state('overview');
+  let theme: AeroTheme = $state('frutiger-aero');
   let webSerialOk = $state(false);
   let busyAction = $state(false);
 
@@ -53,8 +74,31 @@
 
   let unsub: (() => void) | null = null;
 
+  function applyTheme(next: AeroTheme): void {
+    theme = next;
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', next);
+    }
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // ignore
+    }
+  }
+
   onMount(() => {
     webSerialOk = isWebSerialSupported();
+    try {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      applyTheme(
+        savedTheme === 'frutiger-dusk' || savedTheme === 'dark'
+          ? 'frutiger-dusk'
+          : 'frutiger-aero',
+      );
+    } catch {
+      applyTheme('frutiger-aero');
+    }
+
     unsub = client.subscribe((next) => {
       fb = next;
       const activeCustom = next.equalizer.customPresets.find(
@@ -77,9 +121,33 @@
 
   onDestroy(() => {
     unsub?.();
+    void client.disconnect();
   });
 
   const isConnected = $derived(fb.connection.status === 'connected');
+
+  const statusTitle = $derived.by(() => {
+    if (isConnected) return `Connected · ${fb.connection.transportName}`;
+    if (fb.connection.status === 'busy_backoff') {
+      return `Busy · Retry #${fb.connection.backoffAttempt}`;
+    }
+    if (fb.connection.status === 'connecting' || fb.connection.status === 'hydrating') {
+      return 'Syncing NVRAM...';
+    }
+    return 'Disconnected';
+  });
+
+  const statusDotStyle = $derived.by(() => {
+    if (isConnected) return 'background-color: var(--ring-high); box-shadow: 0 0 8px var(--ring-high);';
+    if (
+      fb.connection.status === 'busy_backoff' ||
+      fb.connection.status === 'connecting' ||
+      fb.connection.status === 'hydrating'
+    ) {
+      return 'background-color: var(--ring-charging); box-shadow: 0 0 8px var(--ring-charging);';
+    }
+    return 'background-color: var(--ring-medium); opacity: 0.55;';
+  });
 
   async function runAction(fn: () => Promise<void>): Promise<void> {
     busyAction = true;
@@ -92,16 +160,10 @@
     }
   }
 
-  async function connectBridge(): Promise<void> {
-    await runAction(() => client.connect(new WsBridgeTransport()));
-  }
-
-  async function connectWebSerial(): Promise<void> {
-    await runAction(() => client.connect(new WebSerialTransport()));
-  }
-
-  async function connectDemo(): Promise<void> {
-    await runAction(() => client.connect(new MockFreeBudsTransport()));
+  function isLaptopName(name: string): boolean {
+    return /ideapad|laptop|thinkpad|macbook|cachyos|linux|ubuntu|arch|windows|desktop|pc/i.test(
+      name,
+    );
   }
 
   function saveLocalEqLibrary(items: LocalEqLibraryItem[]): void {
@@ -154,7 +216,7 @@
         saveLocalEqLibrary(parsed.localEqLibrary);
       }
     } catch {
-      // ignore invalid json
+      // ignore
     }
     input.value = '';
   }
@@ -176,579 +238,964 @@
   );
 </script>
 
-<main class="shell">
-  <header class="topbar">
-    <div class="brand">
-      <h1>HUAWEI FreeBuds Neo Companion</h1>
-      <p>
-        {#if isConnected}
-          <span class="pill ok">Connected · {fb.connection.transportName}</span>
-          <span class="mono" style="margin-left: 8px;">{fb.deviceInfo.firmwareVersion}</span>
-        {:else if fb.connection.status === 'busy_backoff'}
-          <span class="pill warn">Channel Busy (Retry #{fb.connection.backoffAttempt})</span>
-        {:else if fb.connection.status === 'connecting' || fb.connection.status === 'hydrating'}
-          <span class="pill warn">Connecting & syncing NVRAM...</span>
-        {:else}
-          <span class="pill">Disconnected</span>
-        {/if}
-      </p>
-    </div>
+<div class="aero-canvas text-base-content">
+  <AeroBackdrop />
 
-    <div class="actions">
-      {#if !isConnected}
-        <button class="primary" onclick={connectBridge} disabled={busyAction}>
-          Connect (Local Bridge)
-        </button>
-        {#if webSerialOk}
-          <button onclick={connectWebSerial} disabled={busyAction}>Web Serial (Chrome)</button>
-        {/if}
-        <button onclick={connectDemo} disabled={busyAction}>Try Demo Mode</button>
-      {:else}
-        <button onclick={() => runAction(() => client.hydrateAll())} disabled={busyAction}>
-          Sync Now
-        </button>
-        <button class="danger" onclick={() => client.disconnect()}>Disconnect</button>
-      {/if}
-    </div>
-  </header>
-
-  {#if fb.connection.syncNote}
-    <div class="banner sync">{fb.connection.syncNote}</div>
-  {/if}
-  {#if fb.connection.error}
-    <div class="banner error">{fb.connection.error}</div>
-  {/if}
-
-  <nav class="tabs">
-    <button class:active={activeTab === 'overview'} onclick={() => (activeTab = 'overview')}>
-      Overview
-    </button>
-    <button class:active={activeTab === 'sound'} onclick={() => (activeTab = 'sound')}>
-      Sound & EQ
-    </button>
-    <button class:active={activeTab === 'controls'} onclick={() => (activeTab = 'controls')}>
-      Gestures
-    </button>
-    <button class:active={activeTab === 'multipoint'} onclick={() => (activeTab = 'multipoint')}>
-      Multipoint ({fb.dualConnect.devices.length})
-    </button>
-    <button class:active={activeTab === 'smart'} onclick={() => (activeTab = 'smart')}>
-      Smart & Device
-    </button>
-    <button class:active={activeTab === 'debug'} onclick={() => (activeTab = 'debug')}>
-      Debug Console ({filteredLogs.length})
-    </button>
-  </nav>
-
-  {#if activeTab === 'overview'}
-    <section class="grid">
-      <div class="card">
-        <h2>Battery & Wear State</h2>
-        <div class="battery-row">
-          <div class="bat-box">
-            <div class="bat-sub">Left Bud</div>
-            <div class="bat-val">{fb.battery.left ?? '—'}%</div>
-            <div class="bat-sub">
-              {fb.battery.leftCharging ? 'Charging' : fb.inEar.left ? 'In Ear' : 'Out of Ear'}
-            </div>
-          </div>
-          <div class="bat-box">
-            <div class="bat-sub">Right Bud</div>
-            <div class="bat-val">{fb.battery.right ?? '—'}%</div>
-            <div class="bat-sub">
-              {fb.battery.rightCharging ? 'Charging' : fb.inEar.right ? 'In Ear' : 'Out of Ear'}
-            </div>
-          </div>
-          <div class="bat-box">
-            <div class="bat-sub">Case</div>
-            <div class="bat-val">{fb.battery.case ?? '—'}%</div>
-            <div class="bat-sub">{fb.battery.caseCharging ? 'Charging' : 'Ready'}</div>
-          </div>
+  <main class="relative z-10 mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:py-7">
+    <!-- Ultra-Clean Minimal Top Navbar -->
+    <header class="navbar aero-panel mb-5 rounded-3xl px-4 py-2.5">
+      <div class="flex flex-1 items-center gap-3">
+        <div class="aero-logo-orb shrink-0">
+          <img
+            src="/assets/applogo.jpg"
+            alt="FreeBuds Neo Logo"
+            class="h-full w-full rounded-full object-cover"
+          />
+        </div>
+        <div class="flex items-center gap-2.5">
+          <h1 class="truncate text-lg font-bold tracking-tight sm:text-xl">
+            FreeBuds Neo
+          </h1>
+          <span
+            class="inline-block h-2 w-2 shrink-0 rounded-full transition-all"
+            style={statusDotStyle}
+            title={statusTitle}
+            aria-label={statusTitle}
+          ></span>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Noise Control</h2>
-        <div class="segmented">
-          {#each ['cancellation', 'off', 'awareness'] as AncMode[] as mode}
-            <button
-              class:selected={fb.anc.mode === mode}
-              disabled={!isConnected || busyAction}
-              onclick={() => runAction(() => client.setAncMode(mode))}
-            >
-              {mode === 'cancellation' ? 'Noise Cancelling' : mode === 'off' ? 'Off' : 'Awareness'}
-            </button>
-          {/each}
-        </div>
-
-        {#if fb.anc.mode === 'cancellation'}
-          <div class="chip-row">
-            {#each ['dynamic', 'ultra', 'general', 'cozy'] as AncCancelLevel[] as lvl}
-              <button
-                class:selected={fb.anc.cancelLevel === lvl}
-                disabled={!isConnected || busyAction}
-                onclick={() => runAction(() => client.setAncCancelLevel(lvl))}
-              >
-                {lvl[0].toUpperCase() + lvl.slice(1)}
-              </button>
-            {/each}
-          </div>
-        {:else if fb.anc.mode === 'awareness'}
-          <div class="chip-row">
-            {#each ['normal', 'voice_boost'] as AwarenessLevel[] as lvl}
-              <button
-                class:selected={fb.anc.awarenessLevel === lvl}
-                disabled={!isConnected || busyAction}
-                onclick={() => runAction(() => client.setAwarenessLevel(lvl))}
-              >
-                {lvl === 'voice_boost' ? 'Voice Mode' : 'Normal'}
-              </button>
-            {/each}
-          </div>
-        {/if}
-
-        <div style="margin-top: 14px;">
-          <div class="toggle-row">
-            <div>
-              <div class="toggle-title">Conversation Awareness</div>
-              <div class="toggle-desc">Lowers volume & switches to Awareness when speaking</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={fb.features.conversationAwareness}
-              disabled={!isConnected || busyAction}
-              onchange={(e) =>
-                runAction(() =>
-                  client.setConversationAwareness((e.target as HTMLInputElement).checked),
-                )}
-            />
-          </div>
-          <div class="toggle-row">
-            <div>
-              <div class="toggle-title">Single-Bud ANC</div>
-              <div class="toggle-desc">Allow noise cancellation when wearing only one earbud</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={fb.features.singleBudAnc}
-              disabled={!isConnected || busyAction}
-              onchange={(e) =>
-                runAction(() => client.setSingleBudAnc((e.target as HTMLInputElement).checked))}
-            />
-          </div>
-        </div>
-      </div>
-    </section>
-  {:else if activeTab === 'sound'}
-    <section class="grid">
-      <div class="card" style="grid-column: 1 / -1;">
-        <h2>Equalizer & Custom 10-Band Curve</h2>
-        <div class="chip-row">
-          {#each fb.equalizer.availableBuiltInIds as pid}
-            <button
-              class:selected={fb.equalizer.activePresetId === pid}
-              disabled={!isConnected || busyAction}
-              onclick={() => runAction(() => client.setEqualizerPreset(pid))}
-            >
-              {BUILT_IN_EQ_LABELS[pid] ?? `Preset ${pid}`}
-            </button>
-          {/each}
-          {#each fb.equalizer.customPresets as cp}
-            <button
-              class:selected={fb.equalizer.activePresetId === cp.id}
-              disabled={!isConnected || busyAction}
-              onclick={() => runAction(() => client.setEqualizerPreset(cp.id))}
-            >
-              ★ {cp.name}
-            </button>
-          {/each}
-        </div>
-
-        <div class="eq-sliders">
-          {#each EQ_BAND_FREQUENCIES as freq, idx}
-            <div class="eq-col">
-              <span>{eqBands[idx] > 0 ? `+${eqBands[idx]}` : eqBands[idx]}</span>
-              <input
-                type="range"
-                min="-6"
-                max="6"
-                step="0.5"
-                bind:value={eqBands[idx]}
-              />
-              <span>{freq}</span>
-            </div>
-          {/each}
-        </div>
-
-        <div class="form-row">
-          <input type="text" bind:value={eqSlotName} placeholder="Preset name" />
-          <select bind:value={eqSlotId}>
-            <option value={100}>Earbud Slot 1 (100)</option>
-            <option value={101}>Earbud Slot 2 (101)</option>
-            <option value={102}>Earbud Slot 3 (102)</option>
-          </select>
+      <div class="flex flex-none items-center gap-2">
+        {#if !isConnected}
           <button
-            class="primary"
-            disabled={!isConnected || busyAction}
-            onclick={() => runAction(() => client.saveCustomEq(eqSlotId, eqSlotName, eqBands))}
+            type="button"
+            class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
+            disabled={busyAction}
+            onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
           >
-            Save to Earbuds
+            Connect
           </button>
-          <button onclick={addToLocalLibrary}>Save to Local Library</button>
-          <button onclick={() => (eqBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])}>Reset Flat</button>
-          {#if fb.equalizer.customPresets.some((p) => p.id === eqSlotId)}
-            <button
-              class="danger"
-              disabled={!isConnected || busyAction}
-              onclick={() =>
-                runAction(() => client.deleteCustomEq(eqSlotId, eqSlotName, eqBands))}
-            >
-              Delete Slot
-            </button>
+        {/if}
+
+        <button
+          type="button"
+          class="btn btn-sm btn-circle aero-gel-btn"
+          aria-label="Toggle theme"
+          title={theme === 'frutiger-aero' ? 'Switch to Dusk Rosé Theme' : 'Switch to Pearl Rose Theme'}
+          onclick={() =>
+            applyTheme(theme === 'frutiger-aero' ? 'frutiger-dusk' : 'frutiger-aero')}
+        >
+          {#if theme === 'frutiger-dusk'}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          {:else}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
           {/if}
+        </button>
+      </div>
+    </header>
+
+    <!-- Connection Hero (when disconnected) -->
+    {#if !isConnected}
+      <section class="card aero-panel mb-5 rounded-3xl">
+        <div class="card-body flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+          <div>
+            <h2 class="card-title text-base sm:text-lg">Connect your HUAWEI FreeBuds Neo</h2>
+            <p class="mt-1 text-sm text-base-content/75">
+              Start <code class="rounded bg-base-100/70 px-1.5 py-0.5 font-mono text-xs shadow-sm">npm run bridge</code> for native RFCOMM, or try Demo Mode.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-sm aero-gel-btn aero-gel-btn-primary"
+              disabled={busyAction}
+              onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
+            >
+              Connect (Local Bridge)
+            </button>
+            {#if webSerialOk}
+              <button
+                type="button"
+                class="btn btn-sm aero-gel-btn"
+                disabled={busyAction}
+                onclick={() => runAction(() => client.connect(new WebSerialTransport()))}
+              >
+                Web Serial
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn-sm aero-gel-btn aero-gel-btn-gold"
+              disabled={busyAction}
+              onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
+            >
+              Demo Mode
+            </button>
+          </div>
+        </div>
+      </section>
+    {/if}
+
+    {#if fb.connection.error}
+      <div role="alert" class="alert aero-panel mb-4 rounded-2xl py-2.5 text-sm" style="color: var(--ring-low);">
+        <span>{fb.connection.error}</span>
+      </div>
+    {/if}
+
+    <!-- Simple 5-Tab Navigation -->
+    <nav class="mb-6 px-2 py-2" aria-label="Companion Sections">
+      <div role="tablist" class="aero-panel aero-tabbar">
+        <button
+          type="button"
+          role="tab"
+          class={`aero-tab ${activeTab === 'overview' ? 'aero-gel-btn-primary' : ''}`}
+          onclick={() => (activeTab = 'overview')}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class={`aero-tab ${activeTab === 'sound' ? 'aero-gel-btn-primary' : ''}`}
+          onclick={() => (activeTab = 'sound')}
+        >
+          Sound
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class={`aero-tab ${activeTab === 'controls' ? 'aero-gel-btn-primary' : ''}`}
+          onclick={() => (activeTab = 'controls')}
+        >
+          Gestures
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class={`aero-tab ${activeTab === 'devices' ? 'aero-gel-btn-primary' : ''}`}
+          onclick={() => (activeTab = 'devices')}
+        >
+          Devices
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class={`aero-tab ${activeTab === 'settings' ? 'aero-gel-btn-primary' : ''}`}
+          onclick={() => (activeTab = 'settings')}
+        >
+          Settings
+        </button>
+      </div>
+    </nav>
+
+    <!-- Tab Views -->
+    {#if activeTab === 'overview'}
+      <section class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <!-- Earbuds Hero & Battery -->
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-4 p-5">
+            <h2 class="card-title text-base">HUAWEI FreeBuds Neo</h2>
+
+            <EarbudsHero
+              connected={isConnected}
+              inEarLeft={fb.inEar.left}
+              inEarRight={fb.inEar.right}
+              ancMode={fb.anc.mode}
+            />
+
+            <div class="grid grid-cols-3 gap-2.5">
+              <BatteryRing
+                label="Left"
+                percent={fb.battery.left}
+                charging={fb.battery.leftCharging}
+                active={fb.inEar.left}
+                sublabel={fb.battery.leftCharging ? 'Charging' : fb.inEar.left ? 'In Ear' : 'Out of Ear'}
+              />
+              <BatteryRing
+                label="Right"
+                percent={fb.battery.right}
+                charging={fb.battery.rightCharging}
+                active={fb.inEar.right}
+                sublabel={fb.battery.rightCharging ? 'Charging' : fb.inEar.right ? 'In Ear' : 'Out of Ear'}
+              />
+              <BatteryRing
+                label="Case"
+                percent={fb.battery.case}
+                charging={fb.battery.caseCharging}
+                sublabel={fb.battery.caseCharging ? 'Charging' : 'Ready'}
+              />
+            </div>
+          </div>
         </div>
 
-        {#if localEqLibrary.length > 0}
-          <div style="margin-top: 12px;">
-            <div class="bat-sub" style="margin-bottom: 6px;">Local Named EQ Library (Syncable JSON):</div>
-            <div class="chip-row">
-              {#each localEqLibrary as item}
+        <!-- Noise Control -->
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-4 p-5">
+            <h2 class="card-title text-base">Noise Control</h2>
+
+            <div class="aero-segmented grid w-full grid-cols-3 gap-1">
+              {#each ['cancellation', 'off', 'awareness'] as AncMode[] as mode}
                 <button
-                  onclick={() => {
-                    eqSlotName = item.name;
-                    eqBands = [...item.bandsDb];
-                  }}
+                  type="button"
+                  class={`btn h-auto flex-col gap-1 rounded-full border-0 py-3 ${fb.anc.mode === mode ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
+                  disabled={!isConnected || busyAction}
+                  onclick={() => runAction(() => client.setAncMode(mode))}
                 >
-                  {item.name}
+                  {#if mode === 'cancellation'}
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 3a9 9 0 0 0-9 9v4a3 3 0 0 0 3 3h1v-7H6a7 7 0 0 1 12 0h-1v7h1a3 3 0 0 0 3-3v-4a9 9 0 0 0-9-9z" />
+                    </svg>
+                    <span class="text-xs font-semibold">ANC</span>
+                  {:else if mode === 'off'}
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="8" />
+                      <line x1="8" y1="12" x2="16" y2="12" />
+                    </svg>
+                    <span class="text-xs font-semibold">Off</span>
+                  {:else}
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 5v14M7 8v8M17 8v8M3 11v2M21 11v2" />
+                    </svg>
+                    <span class="text-xs font-semibold">Awareness</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+
+            {#if fb.anc.mode === 'cancellation'}
+              <div>
+                <div class="flex flex-wrap gap-2">
+                  {#each ['dynamic', 'ultra', 'general', 'cozy'] as AncCancelLevel[] as lvl}
+                    <button
+                      type="button"
+                      class={`btn btn-xs sm:btn-sm ${fb.anc.cancelLevel === lvl ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
+                      disabled={!isConnected || busyAction}
+                      onclick={() => runAction(() => client.setAncCancelLevel(lvl))}
+                    >
+                      {ANC_LEVEL_META[lvl].title}
+                    </button>
+                  {/each}
+                </div>
+                <p class="mt-2 text-xs text-base-content/70">
+                  {ANC_LEVEL_META[fb.anc.cancelLevel].desc}
+                </p>
+              </div>
+            {:else if fb.anc.mode === 'awareness'}
+              <div>
+                <div class="flex flex-wrap gap-2">
+                  {#each ['normal', 'voice_boost'] as AwarenessLevel[] as lvl}
+                    <button
+                      type="button"
+                      class={`btn btn-xs sm:btn-sm ${fb.anc.awarenessLevel === lvl ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
+                      disabled={!isConnected || busyAction}
+                      onclick={() => runAction(() => client.setAwarenessLevel(lvl))}
+                    >
+                      {lvl === 'voice_boost' ? 'Voice Boost' : 'Normal'}
+                    </button>
+                  {/each}
+                </div>
+                <p class="mt-2 text-xs text-base-content/70">
+                  {fb.anc.awarenessLevel === 'voice_boost'
+                    ? 'Enhances nearby human voices while keeping ambient sound clear'
+                    : 'Hear your surroundings naturally without removing earbuds'}
+                </p>
+              </div>
+            {/if}
+
+            <div class="divider my-0 opacity-20"></div>
+
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-medium">Conversation Awareness</div>
+                  <div class="text-xs text-base-content/65">
+                    Lowers media & enables Awareness when speaking
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="toggle aero-toggle"
+                  checked={fb.features.conversationAwareness}
+                  disabled={!isConnected || busyAction}
+                  aria-label="Conversation Awareness"
+                  onchange={(e) =>
+                    runAction(() =>
+                      client.setConversationAwareness((e.target as HTMLInputElement).checked),
+                    )}
+                />
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-medium">Single-Bud ANC</div>
+                  <div class="text-xs text-base-content/65">
+                    Allow noise cancellation with one earbud
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="toggle aero-toggle"
+                  checked={fb.features.singleBudAnc}
+                  disabled={!isConnected || busyAction}
+                  aria-label="Single-Bud ANC"
+                  onchange={(e) =>
+                    runAction(() =>
+                      client.setSingleBudAnc((e.target as HTMLInputElement).checked),
+                    )}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    {:else if activeTab === 'sound'}
+      <section class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <!-- 10-Band EQ -->
+        <div class="card aero-panel rounded-3xl lg:col-span-2">
+          <div class="card-body gap-4 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="card-title text-base">HUAWEI Sound · 10-Band Equalizer</h2>
+              <div class="flex items-center gap-2">
+                <button type="button" class="btn btn-xs sm:btn-sm aero-gel-btn" onclick={exportProfileJson}>
+                  Export JSON
+                </button>
+                <label class="btn btn-xs sm:btn-sm aero-gel-btn cursor-pointer">
+                  Import JSON
+                  <input type="file" accept=".json" onchange={importProfileJson} class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              {#each fb.equalizer.availableBuiltInIds as pid}
+                <button
+                  type="button"
+                  class={`btn btn-xs sm:btn-sm ${fb.equalizer.activePresetId === pid ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
+                  disabled={!isConnected || busyAction}
+                  onclick={() => runAction(() => client.setEqualizerPreset(pid))}
+                >
+                  {BUILT_IN_EQ_LABELS[pid] ?? `Preset ${pid}`}
+                </button>
+              {/each}
+              {#each fb.equalizer.customPresets as cp}
+                <button
+                  type="button"
+                  class={`btn btn-xs sm:btn-sm ${fb.equalizer.activePresetId === cp.id ? 'aero-gel-btn-gold' : 'aero-gel-btn'}`}
+                  disabled={!isConnected || busyAction}
+                  onclick={() => runAction(() => client.setEqualizerPreset(cp.id))}
+                >
+                  ★ {cp.name}
+                </button>
+              {/each}
+            </div>
+
+            <EqCurve bandsDb={eqBands} />
+
+            <div class="grid grid-cols-5 gap-2 py-2 sm:grid-cols-10">
+              {#each EQ_BAND_FREQUENCIES as freq, idx}
+                <div class="flex flex-col items-center gap-1.5">
+                  <span class="text-[11px] font-semibold text-primary tabular-nums">
+                    {eqBands[idx] > 0 ? `+${eqBands[idx]}` : eqBands[idx]}
+                  </span>
+                  <input
+                    type="range"
+                    min="-6"
+                    max="6"
+                    step="0.5"
+                    class="range eq-vertical-range"
+                    aria-label={`${freq} band gain`}
+                    bind:value={eqBands[idx]}
+                  />
+                  <span class="text-[11px] text-base-content/70">{freq}</span>
+                </div>
+              {/each}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                class="input input-sm border-0 bg-base-100/70 shadow-sm"
+                bind:value={eqSlotName}
+                placeholder="Preset name"
+              />
+              <select class="select select-sm border-0 bg-base-100/70 shadow-sm" bind:value={eqSlotId}>
+                <option value={100}>Earbud Slot 1</option>
+                <option value={101}>Earbud Slot 2</option>
+                <option value={102}>Earbud Slot 3</option>
+              </select>
+              <button
+                type="button"
+                class="btn btn-sm aero-gel-btn aero-gel-btn-primary"
+                disabled={!isConnected || busyAction}
+                onclick={() => runAction(() => client.saveCustomEq(eqSlotId, eqSlotName, eqBands))}
+              >
+                Save to Earbuds
+              </button>
+              <button type="button" class="btn btn-sm aero-gel-btn" onclick={addToLocalLibrary}>
+                Save to Library
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm aero-gel-btn"
+                onclick={() => (eqBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])}
+              >
+                Flat
+              </button>
+              {#if fb.equalizer.customPresets.some((p) => p.id === eqSlotId)}
+                <button
+                  type="button"
+                  class="btn btn-sm aero-btn-berry"
+                  disabled={!isConnected || busyAction}
+                  onclick={() =>
+                    runAction(() => client.deleteCustomEq(eqSlotId, eqSlotName, eqBands))}
+                >
+                  Delete Slot
+                </button>
+              {/if}
+            </div>
+
+            {#if localEqLibrary.length > 0}
+              <div class="pt-1">
+                <div class="mb-1.5 text-xs text-base-content/70">Local Named EQ Library:</div>
+                <div class="flex flex-wrap gap-2">
+                  {#each localEqLibrary as item}
+                    <button
+                      type="button"
+                      class="btn btn-xs aero-gel-btn"
+                      onclick={() => {
+                        eqSlotName = item.name;
+                        eqBands = [...item.bandsDb];
+                      }}
+                    >
+                      {item.name}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </div>
+        </div>
+
+        <!-- Spatial Audio -->
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-3.5 p-5">
+            <h2 class="card-title text-base">Spatial Audio</h2>
+            <div class="aero-segmented grid w-full grid-cols-3 gap-1">
+              {#each ['off', 'fixed', 'head_tracking'] as SpatialAudioMode[] as m}
+                <button
+                  type="button"
+                  class={`btn btn-sm rounded-full border-0 ${fb.spatialAudio.mode === m ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
+                  disabled={!isConnected || busyAction}
+                  onclick={() => runAction(() => client.setSpatialAudioMode(m))}
+                >
+                  {m === 'off' ? 'Off' : m === 'fixed' ? 'Fixed' : 'Head Tracked'}
+                </button>
+              {/each}
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              {#each ['default', 'theater', 'cinema', 'concert_hall'] as SpatialAudioEffect[] as eff}
+                <button
+                  type="button"
+                  class={`aero-panel flex flex-col items-start rounded-2xl p-3 text-left transition-all ${fb.spatialAudio.effect === eff ? 'bg-primary/15 shadow-[0_0_20px_rgba(166,77,104,0.22)]' : 'hover:bg-base-100/50'}`}
+                  disabled={!isConnected || busyAction}
+                  onclick={() => runAction(() => client.setSpatialAudioEffect(eff))}
+                >
+                  <strong class="text-sm">{STAGE_META[eff].title}</strong>
+                  <span class="mt-0.5 text-xs text-base-content/70">{STAGE_META[eff].desc}</span>
                 </button>
               {/each}
             </div>
           </div>
-        {/if}
-
-        <div class="form-row" style="margin-top: 14px;">
-          <button onclick={exportProfileJson}>Export Profile JSON</button>
-          <label class="pill" style="cursor: pointer;">
-            Import Profile JSON
-            <input type="file" accept=".json" onchange={importProfileJson} style="display: none;" />
-          </label>
         </div>
-      </div>
 
-      <div class="card">
-        <h2>Spatial Audio</h2>
-        <div class="segmented">
-          {#each ['off', 'fixed', 'head_tracking'] as SpatialAudioMode[] as m}
-            <button
-              class:selected={fb.spatialAudio.mode === m}
-              disabled={!isConnected || busyAction}
-              onclick={() => runAction(() => client.setSpatialAudioMode(m))}
-            >
-              {m === 'off' ? 'Off' : m === 'fixed' ? 'Fixed' : 'Head Tracked'}
-            </button>
-          {/each}
-        </div>
-        <div class="chip-row">
-          {#each ['default', 'theater', 'cinema', 'concert_hall'] as SpatialAudioEffect[] as eff}
-            <button
-              class:selected={fb.spatialAudio.effect === eff}
-              disabled={!isConnected || busyAction}
-              onclick={() => runAction(() => client.setSpatialAudioEffect(eff))}
-            >
-              {eff.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Audio Quality Priority</h2>
-        <div class="chip-row">
-          {#each ['connection_priority', 'sound_quality_ldac'] as SoundQualityPriority[] as pref}
-            <button
-              class:selected={fb.features.soundQualityPriority === pref}
-              disabled={!isConnected || busyAction}
-              onclick={() => runAction(() => client.setSoundQualityPriority(pref))}
-            >
-              {pref === 'sound_quality_ldac' ? 'Sound Quality (LDAC)' : 'Connection Quality'}
-            </button>
-          {/each}
-        </div>
-        <p class="toggle-desc" style="margin-top: 10px;">
-          Note: LDAC works natively on Linux PipeWire/BlueZ. L2HC 4.0/4.2 is HarmonyOS-exclusive.
-        </p>
-      </div>
-    </section>
-  {:else if activeTab === 'controls'}
-    <section class="grid">
-      <div class="card">
-        <h2>Tap Gestures</h2>
-        <div class="field-grid">
-          <span>Double-Tap Left</span>
-          <select
-            value={fb.gestures.doubleTapLeft}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setDoubleTap('left', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-
-          <span>Double-Tap Right</span>
-          <select
-            value={fb.gestures.doubleTapRight}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setDoubleTap('right', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-
-          <span>Triple-Tap Left</span>
-          <select
-            value={fb.gestures.tripleTapLeft}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setTripleTap('left', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-
-          <span>Triple-Tap Right</span>
-          <select
-            value={fb.gestures.tripleTapRight}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setTripleTap('right', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Press & Hold / Stem Swipe</h2>
-        <div class="field-grid">
-          <span>Press & Hold Left</span>
-          <select
-            value={fb.gestures.longTapLeft}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setLongTap('left', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-
-          <span>Press & Hold Right</span>
-          <select
-            value={fb.gestures.longTapRight}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setLongTap('right', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-
-          <span>ANC Cycle (Left)</span>
-          <select
-            value={fb.gestures.ancCycleLeft}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setAncCycle('left', Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(ANC_CYCLE_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-
-          <span>Stem Swipe</span>
-          <select
-            value={fb.gestures.swipe}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setSwipeGesture(Number((e.target as HTMLSelectElement).value)))}
-          >
-            {#each Object.entries(SWIPE_ACTION_LABELS) as [code, label]}
-              <option value={Number(code)}>{label}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
-    </section>
-  {:else if activeTab === 'multipoint'}
-    <section class="grid">
-      <div class="card" style="grid-column: 1 / -1;">
-        <div class="toggle-row" style="padding-top: 0;">
-          <div>
-            <div class="toggle-title">Dual-Device Connection (Multipoint)</div>
-            <div class="toggle-desc">Stay connected to two devices simultaneously</div>
+        <!-- Audio Quality Priority -->
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-3.5 p-5">
+            <h2 class="card-title text-base">Audio Quality Priority</h2>
+            <div class="grid grid-cols-1 gap-2.5">
+              {#each ['sound_quality_ldac', 'connection_priority'] as SoundQualityPriority[] as pref}
+                <button
+                  type="button"
+                  class={`aero-panel flex flex-col items-start rounded-2xl p-3.5 text-left transition-all ${fb.features.soundQualityPriority === pref ? 'bg-primary/15 shadow-[0_0_20px_rgba(166,77,104,0.22)]' : 'hover:bg-base-100/50'}`}
+                  disabled={!isConnected || busyAction}
+                  onclick={() => runAction(() => client.setSoundQualityPriority(pref))}
+                >
+                  <strong class="text-sm">
+                    {pref === 'sound_quality_ldac'
+                      ? 'Prioritize Sound Quality (LDAC)'
+                      : 'Prioritize Connection Quality (AAC/SBC)'}
+                  </strong>
+                  <span class="mt-0.5 text-xs text-base-content/70">
+                    {pref === 'sound_quality_ldac'
+                      ? 'Up to 990 kbps high-res audio (native on Linux PipeWire)'
+                      : 'Maximum stability in crowded RF environments'}
+                  </span>
+                </button>
+              {/each}
+            </div>
           </div>
-          <input
-            type="checkbox"
-            checked={fb.dualConnect.enabled}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() =>
-                client.setDualConnectEnabled((e.target as HTMLInputElement).checked),
-              )}
-          />
+        </div>
+      </section>
+    {:else if activeTab === 'controls'}
+      <section class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-3 p-5">
+            <h2 class="card-title text-base">Tap Gestures</h2>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
+              <span class="text-sm font-medium">Double-Tap Left</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.doubleTapLeft}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setDoubleTap('left', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+
+              <span class="text-sm font-medium">Double-Tap Right</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.doubleTapRight}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setDoubleTap('right', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+
+              <span class="text-sm font-medium">Triple-Tap Left</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.tripleTapLeft}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setTripleTap('left', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+
+              <span class="text-sm font-medium">Triple-Tap Right</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.tripleTapRight}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setTripleTap('right', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
         </div>
 
-        <div class="grid" style="margin-top: 12px;">
-          {#each fb.dualConnect.devices as dev}
-            <div class="bat-box" style="text-align: left; padding: 14px;">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <strong>{dev.name}</strong>
-                {#if dev.preferred}
-                  <span class="pill ok">Preferred</span>
-                {/if}
-              </div>
-              <div class="mono" style="color: var(--text-muted); margin: 4px 0 10px;">
-                {dev.mac.match(/.{1,2}/g)?.join(':').toUpperCase()} ·
-                {dev.playing ? 'Playing' : dev.connected ? 'Connected' : 'Standby'}
-              </div>
-              <div class="chip-row">
-                {#if !dev.preferred}
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-3 p-5">
+            <h2 class="card-title text-base">Press & Hold / Swipe</h2>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
+              <span class="text-sm font-medium">Press & Hold Left</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.longTapLeft}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setLongTap('left', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+
+              <span class="text-sm font-medium">Press & Hold Right</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.longTapRight}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setLongTap('right', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+
+              <span class="text-sm font-medium">ANC Cycle (Left)</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.ancCycleLeft}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setAncCycle('left', Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(ANC_CYCLE_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+
+              <span class="text-sm font-medium">Stem Swipe</span>
+              <select
+                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                value={fb.gestures.swipe}
+                disabled={!isConnected || busyAction}
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setSwipeGesture(Number((e.target as HTMLSelectElement).value)),
+                  )}
+              >
+                {#each Object.entries(SWIPE_ACTION_LABELS) as [code, label]}
+                  <option value={Number(code)}>{label}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+    {:else if activeTab === 'devices'}
+      <section class="card aero-panel rounded-3xl">
+        <div class="card-body gap-4 p-5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="card-title text-base">Dual-Device Connection (Multipoint)</h2>
+              <p class="text-xs text-base-content/70">Stay connected to two devices simultaneously</p>
+            </div>
+            <input
+              type="checkbox"
+              class="toggle aero-toggle"
+              checked={fb.dualConnect.enabled}
+              disabled={!isConnected || busyAction}
+              aria-label="Dual-Device Connection"
+              onchange={(e) =>
+                runAction(() =>
+                  client.setDualConnectEnabled((e.target as HTMLInputElement).checked),
+                )}
+            />
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {#each fb.dualConnect.devices as dev}
+              <div class="aero-panel rounded-2xl p-4">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                      {#if isLaptopName(dev.name)}
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <rect x="3" y="4" width="18" height="12" rx="2" />
+                          <path d="M2 20h20" />
+                        </svg>
+                      {:else}
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <rect x="7" y="2" width="10" height="20" rx="2" />
+                          <line x1="12" y1="18" x2="12" y2="18.01" />
+                        </svg>
+                      {/if}
+                    </div>
+                    <div>
+                      <strong class="text-sm">{dev.name}</strong>
+                      <div class="font-mono text-xs text-base-content/65">
+                        {dev.mac.match(/.{1,2}/g)?.join(':').toUpperCase()}
+                      </div>
+                    </div>
+                  </div>
+                  {#if dev.preferred}
+                    <span class="aero-status-pill aero-pill-rose">Preferred</span>
+                  {/if}
+                </div>
+
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <span class={`aero-status-pill ${dev.connected ? 'aero-pill-pistachio' : 'aero-pill-champagne'}`}>
+                    <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                    {dev.playing ? 'Playing' : dev.connected ? 'Connected' : 'Standby'}
+                  </span>
+                  {#if !dev.preferred}
+                    <button
+                      type="button"
+                      class="btn btn-xs aero-gel-btn"
+                      disabled={!isConnected || busyAction}
+                      onclick={() => runAction(() => client.setPreferredDevice(dev.mac))}
+                    >
+                      Set Preferred
+                    </button>
+                  {/if}
                   <button
+                    type="button"
+                    class="btn btn-xs aero-gel-btn"
                     disabled={!isConnected || busyAction}
-                    onclick={() => runAction(() => client.setPreferredDevice(dev.mac))}
+                    onclick={() =>
+                      runAction(() =>
+                        client.execDualConnectAction(dev.connected ? 'disconnect' : 'connect', dev.mac),
+                      )}
                   >
-                    Set Preferred
+                    {dev.connected ? 'Disconnect' : 'Connect'}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs aero-btn-berry"
+                    disabled={!isConnected || busyAction}
+                    onclick={() => runAction(() => client.execDualConnectAction('unpair', dev.mac))}
+                  >
+                    Forget
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+      </section>
+    {:else if activeTab === 'settings'}
+      <section class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <!-- Smart Features -->
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-4 p-5">
+            <h2 class="card-title text-base">Smart Features</h2>
+
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-medium">Smart Wear Detection</div>
+                <div class="text-xs text-base-content/65">
+                  Auto-pause when removed, resume when reinserted
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                class="toggle aero-toggle"
+                checked={fb.features.wearDetection}
+                disabled={!isConnected || busyAction}
+                aria-label="Smart Wear Detection"
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setWearDetection((e.target as HTMLInputElement).checked),
+                  )}
+              />
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-medium">Low-Latency Game Mode</div>
+                <div class="text-xs text-base-content/65">
+                  Ultra-low ~8 ms wireless audio sync
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                class="toggle aero-toggle"
+                checked={fb.features.lowLatency}
+                disabled={!isConnected || busyAction}
+                aria-label="Low-Latency Game Mode"
+                onchange={(e) =>
+                  runAction(() =>
+                    client.setLowLatency((e.target as HTMLInputElement).checked),
+                  )}
+              />
+            </div>
+
+            <div class="divider my-0 opacity-20"></div>
+
+            <div>
+              <div class="text-sm font-medium">Voice Prompt Language</div>
+              <div class="mb-2 text-xs text-base-content/65">Earbud spoken status locale</div>
+              <div class="flex flex-wrap gap-2">
+                {#each fb.voiceLanguage.available as loc}
+                  <button
+                    type="button"
+                    class={`btn btn-xs sm:btn-sm ${fb.voiceLanguage.current === loc ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
+                    disabled={!isConnected || busyAction}
+                    onclick={() => runAction(() => client.setVoiceLanguage(loc))}
+                  >
+                    {loc}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connection & Device -->
+        <div class="card aero-panel rounded-3xl">
+          <div class="card-body gap-3.5 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="card-title text-base">Connection & Device</h2>
+              <span class={`aero-status-pill ${isConnected ? 'aero-pill-pistachio' : 'aero-pill-champagne'}`}>
+                <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                {isConnected ? fb.connection.transportName : statusTitle}
+              </span>
+            </div>
+
+            {#if fb.connection.syncNote}
+              <p class="rounded-2xl bg-base-100/55 px-3 py-2 text-xs text-base-content/80">
+                {fb.connection.syncNote}
+              </p>
+            {/if}
+
+            <div class="flex flex-wrap items-center gap-2">
+              {#if !isConnected}
+                <button
+                  type="button"
+                  class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
+                  disabled={busyAction}
+                  onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
+                >
+                  Local Bridge
+                </button>
+                {#if webSerialOk}
+                  <button
+                    type="button"
+                    class="btn btn-xs sm:btn-sm aero-gel-btn"
+                    disabled={busyAction}
+                    onclick={() => runAction(() => client.connect(new WebSerialTransport()))}
+                  >
+                    Web Serial
                   </button>
                 {/if}
                 <button
-                  disabled={!isConnected || busyAction}
-                  onclick={() =>
-                    runAction(() =>
-                      client.execDualConnectAction(dev.connected ? 'disconnect' : 'connect', dev.mac),
-                    )}
+                  type="button"
+                  class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-gold"
+                  disabled={busyAction}
+                  onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
                 >
-                  {dev.connected ? 'Disconnect' : 'Connect'}
+                  Demo Mode
+                </button>
+              {:else}
+                <button
+                  type="button"
+                  class="btn btn-xs sm:btn-sm aero-gel-btn"
+                  disabled={busyAction}
+                  onclick={() => runAction(() => client.hydrateAll())}
+                >
+                  Sync Now
                 </button>
                 <button
-                  class="danger"
-                  disabled={!isConnected || busyAction}
-                  onclick={() => runAction(() => client.execDualConnectAction('unpair', dev.mac))}
+                  type="button"
+                  class="btn btn-xs sm:btn-sm aero-btn-berry"
+                  onclick={() => client.disconnect()}
                 >
-                  Forget
+                  Disconnect
                 </button>
-              </div>
+              {/if}
             </div>
-          {/each}
-        </div>
-      </div>
-    </section>
-  {:else if activeTab === 'smart'}
-    <section class="grid">
-      <div class="card">
-        <h2>Smart Features</h2>
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Smart Wear Detection</div>
-            <div class="toggle-desc">Auto-pause when removed, resume when reinserted</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={fb.features.wearDetection}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setWearDetection((e.target as HTMLInputElement).checked))}
-          />
-        </div>
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Low-Latency / Game Mode</div>
-            <div class="toggle-desc">Reduces wireless audio latency (~8 ms mode)</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={fb.features.lowLatency}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setLowLatency((e.target as HTMLInputElement).checked))}
-          />
-        </div>
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Voice Prompt Language</div>
-            <div class="toggle-desc">Earbud spoken prompt locale</div>
-          </div>
-          <select
-            value={fb.voiceLanguage.current}
-            disabled={!isConnected || busyAction}
-            onchange={(e) =>
-              runAction(() => client.setVoiceLanguage((e.target as HTMLSelectElement).value))}
-          >
-            {#each fb.voiceLanguage.available as loc}
-              <option value={loc}>{loc}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
 
-      <div class="card">
-        <h2>Device Info (Read-Only)</h2>
-        <table class="kv-table">
-          <tbody>
-            <tr><td>Model</td><td>{fb.deviceInfo.modelId}</td></tr>
-            <tr><td>Firmware</td><td class="mono">{fb.deviceInfo.firmwareVersion}</td></tr>
-            <tr><td>Hardware</td><td class="mono">{fb.deviceInfo.hardwareVersion}</td></tr>
-            <tr><td>Primary MAC</td><td class="mono">{fb.deviceInfo.primaryMac}</td></tr>
-            <tr><td>Case Serial</td><td class="mono">{fb.deviceInfo.caseSerial}</td></tr>
-            <tr><td>Bud Serials</td><td class="mono">{fb.deviceInfo.earbudSerials}</td></tr>
-          </tbody>
-        </table>
-        <p class="toggle-desc" style="margin-top: 10px;">
-          OTA firmware flashing is intentionally excluded for hardware safety. Find My Earbuds ringing
-          will be added once the Huawei-specific ring command is captured.
-        </p>
-      </div>
-    </section>
-  {:else if activeTab === 'debug'}
-    <section class="card">
-      <h2>0x5A Protocol Debug Console</h2>
-      <div class="form-row" style="margin-bottom: 10px; margin-top: 0;">
-        <input type="text" bind:value={rawCmd} placeholder="CMD (e.g. 0108)" style="width: 110px;" />
-        <input
-          type="text"
-          bind:value={rawParams}
-          placeholder="TLVs: tag:hex,tag:hex"
-          style="flex: 1;"
-        />
-        <button class="primary" disabled={!isConnected || busyAction} onclick={sendRawDebug}>
-          Send Frame
-        </button>
-        <label class="pill">
-          <input type="checkbox" bind:checked={hideDiagnosticSpam} />
-          Hide 0x0A0D logs
-        </label>
-      </div>
-      <div class="debug-log">
-        {#each filteredLogs as entry (entry.id)}
-          <div class="debug-line">
-            <span style="color: {entry.dir === 'TX' ? '#93c5fd' : '#6ee7b7'}">
-              [{entry.ts}] {entry.dir}
-            </span>
-            <strong>0x{entry.cmd}</strong>
-            {#if entry.tlvs.length > 0}
-              TLVs=[{entry.tlvs.map((t) => `${t.tag}:${t.hex}`).join(', ')}]
-            {/if}
-            <span style="color: var(--text-muted);">RAW={entry.rawHex}</span>
+            <div class="divider my-0 opacity-20"></div>
+
+            <div class="overflow-x-auto">
+              <table class="table table-sm">
+                <tbody>
+                  <tr>
+                    <td class="text-base-content/70">Model</td>
+                    <td class="font-medium">{fb.deviceInfo.modelId}</td>
+                  </tr>
+                  <tr>
+                    <td class="text-base-content/70">Firmware</td>
+                    <td class="font-mono text-xs">{fb.deviceInfo.firmwareVersion}</td>
+                  </tr>
+                  <tr>
+                    <td class="text-base-content/70">Hardware</td>
+                    <td class="font-mono text-xs">{fb.deviceInfo.hardwareVersion}</td>
+                  </tr>
+                  <tr>
+                    <td class="text-base-content/70">Primary MAC</td>
+                    <td class="font-mono text-xs">{fb.deviceInfo.primaryMac}</td>
+                  </tr>
+                  <tr>
+                    <td class="text-base-content/70">Case Serial</td>
+                    <td class="font-mono text-xs">{fb.deviceInfo.caseSerial}</td>
+                  </tr>
+                  <tr>
+                    <td class="text-base-content/70">Bud Serials</td>
+                    <td class="font-mono text-xs">{fb.deviceInfo.earbudSerials}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-xs text-base-content/65">
+              OTA firmware flashing is excluded for hardware safety. Find My Earbuds ringing will be
+              added once the Huawei-specific ring command is captured.
+            </p>
           </div>
-        {/each}
-      </div>
-    </section>
-  {/if}
-</main>
+        </div>
+
+        <!-- Collapsed Developer Tools -->
+        <details class="aero-panel rounded-3xl p-4 lg:col-span-2">
+          <summary class="cursor-pointer list-none text-sm font-semibold text-base-content/85 select-none">
+            Developer Tools · 0x5A Protocol Debug Console ({filteredLogs.length})
+          </summary>
+
+          <div class="mt-4 flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-base-content/70">Send raw 0x5A frames or inspect NVRAM logs</span>
+              <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/75">
+                <span>Hide 0x0A0D logs</span>
+                <input
+                  type="checkbox"
+                  class="toggle aero-toggle toggle-sm"
+                  checked={hideDiagnosticSpam}
+                  aria-label="Hide 0x0A0D logs"
+                  onchange={(e) => (hideDiagnosticSpam = (e.target as HTMLInputElement).checked)}
+                />
+              </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                class="input input-sm w-28 border-0 bg-base-100/70 font-mono shadow-sm"
+                bind:value={rawCmd}
+                placeholder="CMD (0108)"
+              />
+              <input
+                type="text"
+                class="input input-sm min-w-48 flex-1 border-0 bg-base-100/70 font-mono shadow-sm"
+                bind:value={rawParams}
+                placeholder="TLVs: tag:hex,tag:hex"
+              />
+              <button
+                type="button"
+                class="btn btn-sm aero-gel-btn aero-gel-btn-primary"
+                disabled={!isConnected || busyAction}
+                onclick={sendRawDebug}
+              >
+                Send Frame
+              </button>
+            </div>
+
+            <div class="mockup-code max-h-80 overflow-y-auto bg-[#291A22]/92 text-xs text-[#F9ECEE] shadow-inner">
+              {#if filteredLogs.length === 0}
+                <pre data-prefix="$"><code>No frames captured yet.</code></pre>
+              {:else}
+                {#each filteredLogs as entry (entry.id)}
+                  <pre data-prefix={entry.dir}><code style={entry.dir === 'TX' ? 'color: #DFB684;' : 'color: #B4C98A;'}>[{entry.ts}] 0x{entry.cmd}{#if entry.tlvs.length > 0} TLVs=[{entry.tlvs.map((t) => `${t.tag}:${t.hex}`).join(', ')}]{/if} <span class="opacity-65">RAW={entry.rawHex}</span></code></pre>
+                {/each}
+              {/if}
+            </div>
+          </div>
+        </details>
+      </section>
+    {/if}
+  </main>
+</div>
