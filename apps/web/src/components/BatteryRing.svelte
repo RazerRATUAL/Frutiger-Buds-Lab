@@ -48,7 +48,7 @@
   {#if sublabel}
     <div
       class="mt-0.5 text-[11px]"
-      style={active ? 'color: var(--color-primary); font-weight: 500;' : 'opacity: 0.68;'}
+      style={active ? 'font-weight: 600;' : 'opacity: 0.72;'}
     >
       {sublabel}
     </div>

@@ -303,7 +303,7 @@
     right: -15%;
     width: 125vw;
     height: 140px;
-    background: linear-gradient(90deg, transparent, rgba(180, 201, 138, 0.42), rgba(255, 255, 255, 0.65), transparent);
+    background: linear-gradient(90deg, transparent, rgba(217, 137, 158, 0.42), rgba(255, 255, 255, 0.65), transparent);
     animation: aeroRibbonFloat 26s ease-in-out infinite alternate-reverse;
   }
 

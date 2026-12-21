@@ -276,7 +276,7 @@
             </button>
             <button
               type="button"
-              class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-gold"
+              class="btn btn-xs sm:btn-sm aero-gel-btn"
               disabled={busyAction}
               onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
             >
@@ -308,7 +308,7 @@
     </div>
 
     {#if fb.connection.error}
-      <div role="alert" class="alert aero-panel mb-4 rounded-2xl py-2.5 text-sm" style="color: var(--ring-low);">
+      <div role="alert" class="alert aero-panel mb-4 rounded-2xl py-2.5 text-sm text-base-content">
         <span>{fb.connection.error}</span>
       </div>
     {/if}
@@ -551,7 +551,7 @@
               {#each fb.equalizer.customPresets as cp}
                 <button
                   type="button"
-                  class={`btn btn-xs sm:btn-sm ${fb.equalizer.activePresetId === cp.id ? 'aero-gel-btn-gold' : 'aero-gel-btn'}`}
+                  class={`btn btn-xs sm:btn-sm ${fb.equalizer.activePresetId === cp.id ? 'aero-gel-btn-primary' : 'aero-gel-btn'}`}
                   disabled={!isConnected || busyAction}
                   onclick={() => runAction(() => client.setEqualizerPreset(cp.id))}
                 >
@@ -565,7 +565,7 @@
             <div class="grid grid-cols-5 gap-2 py-2 sm:grid-cols-10">
               {#each EQ_BAND_FREQUENCIES as freq, idx}
                 <div class="flex flex-col items-center gap-1.5">
-                  <span class="text-[11px] font-semibold text-primary tabular-nums">
+                  <span class="text-[11px] font-semibold text-base-content tabular-nums">
                     {eqBands[idx] > 0 ? `+${eqBands[idx]}` : eqBands[idx]}
                   </span>
                   <input
@@ -870,7 +870,7 @@
               <div class="aero-panel rounded-2xl p-4">
                 <div class="flex items-start justify-between gap-2">
                   <div class="flex items-center gap-3">
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-base-content">
                       {#if isLaptopName(dev.name)}
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                           <rect x="3" y="4" width="18" height="12" rx="2" />
@@ -1042,7 +1042,7 @@
                 {/if}
                 <button
                   type="button"
-                  class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-gold"
+                  class="btn btn-xs sm:btn-sm aero-gel-btn"
                   disabled={busyAction}
                   onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
                 >
@@ -1155,7 +1155,7 @@
                 <pre data-prefix="$"><code>No frames captured yet.</code></pre>
               {:else}
                 {#each filteredLogs as entry (entry.id)}
-                  <pre data-prefix={entry.dir}><code style={entry.dir === 'TX' ? 'color: #DFB684;' : 'color: #B4C98A;'}>[{entry.ts}] 0x{entry.cmd}{#if entry.tlvs.length > 0} TLVs=[{entry.tlvs.map((t) => `${t.tag}:${t.hex}`).join(', ')}]{/if} <span class="opacity-65">RAW={entry.rawHex}</span></code></pre>
+                  <pre data-prefix={entry.dir}><code class={entry.dir === 'TX' ? 'text-base-content' : 'text-base-content/75'}>[{entry.ts}] 0x{entry.cmd}{#if entry.tlvs.length > 0} TLVs=[{entry.tlvs.map((t) => `${t.tag}:${t.hex}`).join(', ')}]{/if} <span class="opacity-65">RAW={entry.rawHex}</span></code></pre>
                 {/each}
               {/if}
             </div>
