@@ -17,7 +17,13 @@
       const db = Math.max(-6, Math.min(6, bandsDb[i] ?? 0));
       const x = PAD_X + (i / 9) * innerW;
       const y = PAD_Y + ((6 - db) / 12) * innerH;
-      return { x, y, db };
+      return {
+        x,
+        y,
+        leftPct: (x / W) * 100,
+        topPct: (y / H) * 100,
+        db,
+      };
     });
   });
 
@@ -46,49 +52,48 @@
   });
 </script>
 
-<div class="relative overflow-hidden rounded-2xl bg-base-100/55 p-2 shadow-inner">
-  <svg viewBox={`0 0 ${W} ${H}`} class="h-32 w-full" preserveAspectRatio="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="eqPearlRoseFill" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.34" />
-        <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0.0" />
-      </linearGradient>
-      <filter id="eqPearlRoseGlow" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="2.5" result="blur" />
-        <feMerge>
-          <feMergeNode in="blur" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
-    </defs>
+<div class="relative overflow-hidden rounded-2xl border border-white/35 bg-white/10 p-2 backdrop-blur-[3px] shadow-inner">
+  <div class="relative h-32 w-full">
+    <svg viewBox={`0 0 ${W} ${H}`} class="h-full w-full" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="eqPearlRoseFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0.0" />
+        </linearGradient>
+        <filter id="eqPearlRoseGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
 
-    <!-- +6 dB, 0 dB, -6 dB translucent glass gridlines -->
-    <line x1={PAD_X} y1={PAD_Y} x2={W - PAD_X} y2={PAD_Y} stroke="currentColor" stroke-opacity="0.14" stroke-dasharray="4 4" />
-    <line x1={PAD_X} y1={H / 2} x2={W - PAD_X} y2={H / 2} stroke="currentColor" stroke-opacity="0.22" stroke-width="1.2" />
-    <line x1={PAD_X} y1={H - PAD_Y} x2={W - PAD_X} y2={H - PAD_Y} stroke="currentColor" stroke-opacity="0.14" stroke-dasharray="4 4" />
+      <!-- +6 dB, 0 dB, -6 dB translucent glass gridlines -->
+      <line x1={PAD_X} y1={PAD_Y} x2={W - PAD_X} y2={PAD_Y} stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
+      <line x1={PAD_X} y1={H / 2} x2={W - PAD_X} y2={H / 2} stroke="currentColor" stroke-opacity="0.28" stroke-width="1.2" />
+      <line x1={PAD_X} y1={H - PAD_Y} x2={W - PAD_X} y2={H - PAD_Y} stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="4 4" />
 
-    <path d={areaPath} fill="url(#eqPearlRoseFill)" />
-    <path
-      d={linePath}
-      fill="none"
-      stroke="var(--color-primary)"
-      stroke-width="3"
-      stroke-linecap="round"
-      filter="url(#eqPearlRoseGlow)"
-    />
+      <path d={areaPath} fill="url(#eqPearlRoseFill)" />
+      <path
+        d={linePath}
+        fill="none"
+        stroke="var(--color-primary)"
+        stroke-width="3"
+        stroke-linecap="round"
+        filter="url(#eqPearlRoseGlow)"
+      />
+    </svg>
 
     {#each points as pt}
-      <circle
-        cx={pt.x}
-        cy={pt.y}
-        r="4.5"
-        fill="var(--color-base-100)"
-        stroke="var(--color-primary)"
-        stroke-width="2"
-      />
+      <span
+        class="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm"
+        style={`left: ${pt.leftPct}%; top: ${pt.topPct}%; background: var(--color-base-100); border-color: var(--color-primary);`}
+      ></span>
     {/each}
-  </svg>
-  <div class="pointer-events-none absolute inset-y-2 left-2.5 flex flex-col justify-between text-[10px] font-medium text-base-content/70 tabular-nums">
+  </div>
+
+  <div class="pointer-events-none absolute inset-y-2 left-2.5 flex flex-col justify-between text-[10px] font-medium text-base-content/75 tabular-nums">
     <span>+6 dB</span>
     <span>0 dB</span>
     <span>-6 dB</span>

@@ -24,7 +24,7 @@
   class={`aero-panel flex flex-col items-center justify-center rounded-2xl p-3 text-center transition-all ${active ? 'shadow-[0_0_22px_rgba(166,77,104,0.22)]' : ''}`}
 >
   <div
-    class="radial-progress bg-base-100/35 backdrop-blur-sm shadow-inner"
+    class="radial-progress bg-white/10 backdrop-blur-sm shadow-inner"
     style={`--value:${clamped}; --size:4.75rem; --thickness:6px; color:${ringColor};`}
     role="progressbar"
     aria-label={`${label} battery`}

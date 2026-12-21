@@ -242,18 +242,18 @@
   <AeroBackdrop />
 
   <main class="relative z-10 mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:py-7">
-    <!-- Ultra-Clean Minimal Top Navbar -->
-    <header class="navbar aero-panel mb-5 rounded-3xl px-4 py-2.5">
-      <div class="flex flex-1 items-center gap-3">
-        <div class="aero-logo-orb shrink-0">
-          <img
-            src="/assets/applogo.jpg"
-            alt="FreeBuds Neo Logo"
-            class="h-full w-full rounded-full object-cover"
-          />
-        </div>
+    <!-- Shrink-Wrapped Floating Top Header -->
+    <div class="mb-3 flex justify-center">
+      <header class="aero-panel inline-flex w-fit flex-wrap items-center justify-center gap-3 rounded-full px-3.5 py-2">
         <div class="flex items-center gap-2.5">
-          <h1 class="truncate text-lg font-bold tracking-tight sm:text-xl">
+          <div class="aero-logo-orb shrink-0">
+            <img
+              src="/assets/applogo.jpg"
+              alt="FreeBuds Neo Logo"
+              class="h-full w-full rounded-full object-cover"
+            />
+          </div>
+          <h1 class="truncate text-base font-bold tracking-tight sm:text-lg">
             FreeBuds Neo
           </h1>
           <span
@@ -263,83 +263,49 @@
             aria-label={statusTitle}
           ></span>
         </div>
-      </div>
 
-      <div class="flex flex-none items-center gap-2">
-        {#if !isConnected}
-          <button
-            type="button"
-            class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
-            disabled={busyAction}
-            onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
-          >
-            Connect
-          </button>
-        {/if}
-
-        <button
-          type="button"
-          class="btn btn-sm btn-circle aero-gel-btn"
-          aria-label="Toggle theme"
-          title={theme === 'frutiger-aero' ? 'Switch to Dusk Rosé Theme' : 'Switch to Pearl Rose Theme'}
-          onclick={() =>
-            applyTheme(theme === 'frutiger-aero' ? 'frutiger-dusk' : 'frutiger-aero')}
-        >
-          {#if theme === 'frutiger-dusk'}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-            </svg>
-          {:else}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            </svg>
-          {/if}
-        </button>
-      </div>
-    </header>
-
-    <!-- Connection Hero (when disconnected) -->
-    {#if !isConnected}
-      <section class="card aero-panel mb-5 rounded-3xl">
-        <div class="card-body flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
-          <div>
-            <h2 class="card-title text-base sm:text-lg">Connect your HUAWEI FreeBuds Neo</h2>
-            <p class="mt-1 text-sm text-base-content/75">
-              Start <code class="rounded bg-base-100/70 px-1.5 py-0.5 font-mono text-xs shadow-sm">npm run bridge</code> for native RFCOMM, or try Demo Mode.
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5">
+          {#if !isConnected}
             <button
               type="button"
-              class="btn btn-sm aero-gel-btn aero-gel-btn-primary"
+              class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
               disabled={busyAction}
               onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
             >
-              Connect (Local Bridge)
+              Connect
             </button>
-            {#if webSerialOk}
-              <button
-                type="button"
-                class="btn btn-sm aero-gel-btn"
-                disabled={busyAction}
-                onclick={() => runAction(() => client.connect(new WebSerialTransport()))}
-              >
-                Web Serial
-              </button>
-            {/if}
             <button
               type="button"
-              class="btn btn-sm aero-gel-btn aero-gel-btn-gold"
+              class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-gold"
               disabled={busyAction}
               onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
             >
-              Demo Mode
+              Demo
             </button>
-          </div>
+          {/if}
+
+          <button
+            type="button"
+            class="btn btn-sm btn-circle aero-gel-btn"
+            aria-label="Toggle theme"
+            title={theme === 'frutiger-aero' ? 'Switch to Dusk Rosé Theme' : 'Switch to Pearl Rose Theme'}
+            onclick={() =>
+              applyTheme(theme === 'frutiger-aero' ? 'frutiger-dusk' : 'frutiger-aero')}
+          >
+            {#if theme === 'frutiger-dusk'}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            {:else}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            {/if}
+          </button>
         </div>
-      </section>
-    {/if}
+      </header>
+    </div>
 
     {#if fb.connection.error}
       <div role="alert" class="alert aero-panel mb-4 rounded-2xl py-2.5 text-sm" style="color: var(--ring-low);">
@@ -347,9 +313,9 @@
       </div>
     {/if}
 
-    <!-- Simple 5-Tab Navigation -->
-    <nav class="mb-6 px-2 py-2" aria-label="Companion Sections">
-      <div role="tablist" class="aero-panel aero-tabbar">
+    <!-- Shrink-Wrapped 5-Tab Navigation -->
+    <nav class="mb-5 flex justify-center px-2 py-1" aria-label="Companion Sections">
+      <div role="tablist" class="aero-panel aero-tabbar w-fit mx-auto">
         <button
           type="button"
           role="tab"
@@ -607,7 +573,7 @@
                     min="-6"
                     max="6"
                     step="0.5"
-                    class="range eq-vertical-range"
+                    class="eq-vertical-range"
                     aria-label={`${freq} band gain`}
                     bind:value={eqBands[idx]}
                   />
@@ -619,11 +585,11 @@
             <div class="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                class="input input-sm border-0 bg-base-100/70 shadow-sm"
+                class="input input-sm border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 bind:value={eqSlotName}
                 placeholder="Preset name"
               />
-              <select class="select select-sm border-0 bg-base-100/70 shadow-sm" bind:value={eqSlotId}>
+              <select class="select select-sm border-0 bg-white/15 backdrop-blur-sm shadow-sm" bind:value={eqSlotId}>
                 <option value={100}>Earbud Slot 1</option>
                 <option value={101}>Earbud Slot 2</option>
                 <option value={102}>Earbud Slot 3</option>
@@ -750,7 +716,7 @@
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
               <span class="text-sm font-medium">Double-Tap Left</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.doubleTapLeft}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -765,7 +731,7 @@
 
               <span class="text-sm font-medium">Double-Tap Right</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.doubleTapRight}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -780,7 +746,7 @@
 
               <span class="text-sm font-medium">Triple-Tap Left</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.tripleTapLeft}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -795,7 +761,7 @@
 
               <span class="text-sm font-medium">Triple-Tap Right</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.tripleTapRight}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -817,7 +783,7 @@
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
               <span class="text-sm font-medium">Press & Hold Left</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.longTapLeft}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -832,7 +798,7 @@
 
               <span class="text-sm font-medium">Press & Hold Right</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.longTapRight}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -847,7 +813,7 @@
 
               <span class="text-sm font-medium">ANC Cycle (Left)</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.ancCycleLeft}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -862,7 +828,7 @@
 
               <span class="text-sm font-medium">Stem Swipe</span>
               <select
-                class="select select-sm w-full border-0 bg-base-100/70 shadow-sm"
+                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
                 value={fb.gestures.swipe}
                 disabled={!isConnected || busyAction}
                 onchange={(e) =>
@@ -1164,13 +1130,13 @@
             <div class="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                class="input input-sm w-28 border-0 bg-base-100/70 font-mono shadow-sm"
+                class="input input-sm w-28 border-0 bg-white/15 backdrop-blur-sm font-mono shadow-sm"
                 bind:value={rawCmd}
                 placeholder="CMD (0108)"
               />
               <input
                 type="text"
-                class="input input-sm min-w-48 flex-1 border-0 bg-base-100/70 font-mono shadow-sm"
+                class="input input-sm min-w-48 flex-1 border-0 bg-white/15 backdrop-blur-sm font-mono shadow-sm"
                 bind:value={rawParams}
                 placeholder="TLVs: tag:hex,tag:hex"
               />
@@ -1184,7 +1150,7 @@
               </button>
             </div>
 
-            <div class="mockup-code max-h-80 overflow-y-auto bg-[#291A22]/92 text-xs text-[#F9ECEE] shadow-inner">
+            <div class="mockup-code max-h-80 overflow-y-auto border border-white/25 bg-white/10 text-xs backdrop-blur-sm shadow-inner">
               {#if filteredLogs.length === 0}
                 <pre data-prefix="$"><code>No frames captured yet.</code></pre>
               {:else}
