@@ -1,0 +1,19 @@
+{
+  "name": "freebuds-neo-companion",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace apps/web run dev",
+    "build": "npm --workspace packages/protocol run build && npm --workspace packages/transport-webserial run build && npm --workspace apps/web run build",
+    "test": "npm --workspace packages/protocol run test",
+    "bridge": "python3 tools/rfcomm-bridge/bridge.py"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
