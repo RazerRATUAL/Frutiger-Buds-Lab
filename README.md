@@ -9,6 +9,20 @@
 
 Cross-platform **Web** companion app for the **HUAWEI FreeBuds Neo**, bringing **HUAWEI Audio Connect** feature parity and bi-directional **Phone ↔ Desktop** settings sync to PC.
 
+## Preview
+
+<p align="center">
+  <img src="resources/WebAppScreenshot.png" alt="HUAWEI FreeBuds Neo Companion Web App — Live battery rings, in-ear detection, and Noise Control" width="100%" />
+  <br />
+  <sub><b>Frutiger Aero Companion Web App</b> — Live L/R/Case battery rings, in-ear detection, and Noise Control synced directly from earbud NVRAM.</sub>
+</p>
+
+<p align="center">
+  <img src="resources/TraYScreenshot.png" alt="HUAWEI FreeBuds Neo Cross-DE System Tray Menu" width="260" />
+  <br />
+  <sub><b>Cross-DE System Tray Menu</b> — Live L/R/Case battery readout and one-click ANC / Awareness / Off switching straight from your taskbar.</sub>
+</p>
+
 ## First Part - importing the features from the phone app to the desktop app
 13 feature groups have been **live-verified** against real FreeBuds Neo hardware (`HarmonyOS 7.0.0.298(F003H003C90)`, Bluetooth Classic SPP / RFCOMM Channel 1):
 - Device Info (`0x0107`) & Live L/R/Case Battery (`0x0108` / `0x0127`)
