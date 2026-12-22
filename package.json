@@ -11,6 +11,7 @@
     "build": "npm --workspace packages/protocol run build && npm --workspace packages/transport-webserial run build && npm --workspace apps/web run build",
     "test": "npm --workspace packages/protocol run test",
     "bridge": "python3 tools/rfcomm-bridge/bridge.py",
+    "tray": "python3 tools/rfcomm-bridge/tray.py",
     "start": "python3 tools/rfcomm-bridge/bridge.py --serve apps/web/dist"
   },
   "devDependencies": {
