@@ -271,7 +271,7 @@
     </div>
     <h1
       class="text-sm font-bold tracking-tight sm:text-base"
-      style="text-shadow: 0 1px 4px rgba(90, 30, 52, 0.48);"
+      style="text-shadow: 0 1px 4px rgba(72, 20, 42, 0.55);"
     >
       FreeBuds Neo
     </h1>
@@ -989,7 +989,7 @@
             </div>
 
             {#if fb.connection.syncNote}
-              <p class="rounded-2xl bg-base-100/55 px-3 py-2 text-xs text-base-content/80">
+              <p class="rounded-2xl border border-white/35 bg-primary/25 px-3 py-2 text-xs text-base-content backdrop-blur-sm">
                 {fb.connection.syncNote}
               </p>
             {/if}
