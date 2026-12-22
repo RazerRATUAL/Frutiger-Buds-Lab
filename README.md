@@ -22,30 +22,48 @@ Cross-platform **Web** companion app for the **HUAWEI FreeBuds Neo**, bringing *
 - Voice Prompt Language (`0x0C02` / `0x0C01`)
 
 ## Second Part - Web Companion App (Frutiger Aero + DaisyUI)
-- Built with **Svelte 5**, **Tailwind CSS v4**, and **DaisyUI v5** in an ultra-transparent crystal-glass **Frutiger Aero** aesthetic with a soft palette sampled directly from the earbuds (`Pearl Rose`, `Champagne-Ivory`, `Dewy Pistachio`).
-- Clean **5-tab** layout: **Overview** (L/R/Case battery rings, live in-ear detection, ANC/Awareness controls), **Sound** (10-band custom EQ curve, Spatial Audio, LDAC/AAC priority, low-latency mode), **Gestures**, **Devices** (dual-device multipoint), and **Settings** (connection, wear detection, voice language, plus a collapsible `0x5A` Debug Console).
+- Built with **Svelte 5**, **Tailwind CSS v4**, and **DaisyUI v5** in an ultra-transparent crystal-glass **Frutiger Aero** aesthetic with a unified soft-pink accent and crisp white text across both light (`frutiger-aero`) and dark (`frutiger-dusk`) modes, corner brand/theme controls, high-res animated backdrop, and custom portaled glass dropdowns (`AeroSelect`).
+- Clean **5-tab** layout: **Overview** (L/R/Case battery rings, live in-ear detection, ANC/Awareness controls), **Sound** (10-band custom EQ curve, Spatial Audio, LDAC/AAC priority, low-latency mode), **Gestures**, **Devices** (dual-device multipoint), and **Settings** (connection, Auto-Connect & Reconnect toggle, wear detection, voice language, plus a collapsible `0x5A` Debug Console).
+- Installable as a standalone **PWA** (`manifest.webmanifest` + `sw.js` service worker).
 
 ## How the Bluetooth Bridge & Sync Work
 
 ```mermaid
 flowchart LR
-    Web["Web App (Svelte 5 + @freebuds/protocol)"]
+    Web["Web App / PWA (Svelte 5 + @freebuds/protocol)"]
     Bridge["Local Python Bridge (tools/rfcomm-bridge/bridge.py)"]
     Buds["HUAWEI FreeBuds Neo (Onboard NVRAM)"]
-    Phone["Phone (HUAWEI Audio Connect)"]
+    Phone["Phone (HUAWEI Audio Connect - Optional)"]
 
-    Web <-->|"ws://127.0.0.1:17420 (binary 0x5A frames)"| Bridge
+    Web <-->|"http/ws://127.0.0.1:17420 (PWA + /health + 0x5A WS)"| Bridge
     Bridge <-->|"Bluetooth Classic SPP / RFCOMM Ch 1"| Buds
     Web -.->|"Optional: Web Serial API (Chromium)"| Buds
-    Buds <-->|"Multipoint live push & sync"| Phone
+    Buds <-->|"Optional multipoint live push & sync"| Phone
 ```
 
 - **Bluetooth Classic SPP (`0x5A` Protocol):** FreeBuds Neo speaks a proprietary binary TLV protocol (`[0x5A][len][0x00][cmd][TLVs][CRC16-XMODEM]`) over **Bluetooth Classic SPP / RFCOMM Channel 1** (`00001101-0000-1000-8000-00805F9B34FB`), not BLE GATT. All framing, CRC-16, and feature codecs live in `packages/protocol`.
-- **Zero-Dependency Local Bridge (`tools/rfcomm-bridge/bridge.py`):** Because browsers cannot open raw Linux Bluetooth sockets directly, the Python 3 stdlib bridge auto-discovers your paired FreeBuds Neo via `bluetoothctl`, holds a single shared `AF_BLUETOOTH` RFCOMM Channel 1 socket, and relays binary frames to the web app over `ws://127.0.0.1:17420` (with a 2-second grace window so page refreshes/HMR reconnect cleanly).
+- **Single-Process Bridge + PWA Server (`tools/rfcomm-bridge/bridge.py`):** Because browsers cannot open raw Linux Bluetooth sockets directly, the zero-dependency Python 3 stdlib bridge lazily auto-discovers your paired FreeBuds Neo via `bluetoothctl`, holds a single shared `AF_BLUETOOTH` RFCOMM Channel 1 socket (with a 2-second grace window for page refreshes/HMR), exposes `/health` for silent **Auto-Connect & Auto-Reconnect** when your earbuds power on, and optionally serves the built PWA via `--serve apps/web/dist`.
 - **Web Serial Fallback & Demo Mode:** Chromium browsers can also talk to the SPP profile directly via `navigator.serial` (`packages/transport-webserial`), or run **Demo Mode** without hardware connected.
-- **Automatic Phone ↔ Desktop Sync:** Settings are stored in the earbuds' onboard NVRAM. Over dual-device multipoint, changes made on your phone (or via earbud gestures) emit live event frames (`0x0127`, `0x2B2A`, `0x2B36`, `0x2B4A`, `0x2BB4`) straight to the desktop app with no cloud account needed.
+- **Standalone PC Control & Optional Phone Sync:** No phone is required — your PC talks directly to the earbuds' onboard NVRAM over Bluetooth Classic SPP. If your phone is also connected over dual-device multipoint, changes made on your phone (or via earbud gestures) emit live event frames (`0x0127`, `0x2B2A`, `0x2B36`, `0x2B4A`, `0x2BB4`) straight to the desktop app with no cloud account needed.
 
 ## How to Run Locally
+
+### Option 1 — One-Command Background Service + App Launcher (Linux `systemd --user`)
+Builds the app, installs and starts `freebuds-neo-bridge.service` on `http://127.0.0.1:17420`, and adds a **FreeBuds Neo** desktop launcher:
+```bash
+npm install
+./tools/rfcomm-bridge/install-service.sh
+```
+*(To remove later: `./tools/rfcomm-bridge/uninstall-service.sh`)*
+
+### Option 2 — Single-Terminal Production Server
+```bash
+npm install
+npm run build
+npm start        # Serves PWA + WebSocket RFCOMM bridge on http://127.0.0.1:17420
+```
+
+### Option 3 — Dev Mode (Hot Reload)
 ```bash
 npm install
 npm run bridge   # Terminal 1: native Linux RFCOMM bridge

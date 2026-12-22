@@ -58,6 +58,7 @@
 
   const LOCAL_EQ_KEY = 'fbneo_local_eq_library';
   const THEME_KEY = 'fbneo_theme';
+  const AUTO_CONNECT_KEY = 'fbneo_auto_connect';
 
   const ANC_LEVEL_META: Record<AncCancelLevel, { title: string; desc: string }> = {
     dynamic: { title: 'Dynamic', desc: 'Adapts automatically to your surroundings' },
@@ -79,6 +80,8 @@
   let theme: AeroTheme = $state('frutiger-aero');
   let webSerialOk = $state(false);
   let busyAction = $state(false);
+  let autoConnect = $state(true);
+  let manualDisconnect = $state(false);
 
   // EQ editor state
   let eqBands = $state<number[]>([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -92,6 +95,55 @@
   let rawParams = $state('1:,2:,3:');
 
   let unsub: (() => void) | null = null;
+  let autoProbeTimer: ReturnType<typeof setInterval> | null = null;
+
+  function setAutoConnect(next: boolean): void {
+    autoConnect = next;
+    if (next) manualDisconnect = false;
+    try {
+      localStorage.setItem(AUTO_CONNECT_KEY, next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    if (next) {
+      void probeBridgeAndAutoConnect();
+    }
+  }
+
+  async function probeBridgeAndAutoConnect(): Promise<void> {
+    if (
+      !autoConnect ||
+      manualDisconnect ||
+      busyAction ||
+      fb.connection.status !== 'disconnected'
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch('http://127.0.0.1:17420/health', {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; btConnected?: boolean };
+      if (data.ok && data.btConnected && !manualDisconnect && fb.connection.status === 'disconnected') {
+        await runAction(() => client.connect(new WsBridgeTransport()));
+      }
+    } catch {
+      // Silent ignore when bridge isn't running or earbuds are sleeping in case
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function handleVisibilityChange(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void probeBridgeAndAutoConnect();
+    }
+  }
 
   function applyTheme(next: AeroTheme): void {
     theme = next;
@@ -131,14 +183,36 @@
     });
 
     try {
+      const savedAuto = localStorage.getItem(AUTO_CONNECT_KEY);
+      autoConnect = savedAuto === null ? true : savedAuto === '1';
+    } catch {
+      autoConnect = true;
+    }
+
+    try {
       const saved = localStorage.getItem(LOCAL_EQ_KEY);
       if (saved) localEqLibrary = JSON.parse(saved);
     } catch {
       // ignore
     }
+
+    void probeBridgeAndAutoConnect();
+    autoProbeTimer = setInterval(() => {
+      void probeBridgeAndAutoConnect();
+    }, 4000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
   });
 
   onDestroy(() => {
+    if (autoProbeTimer) {
+      clearInterval(autoProbeTimer);
+      autoProbeTimer = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
     unsub?.();
     void client.disconnect();
   });
@@ -287,7 +361,10 @@
         type="button"
         class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
         disabled={busyAction}
-        onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
+        onclick={() => {
+          manualDisconnect = false;
+          void runAction(() => client.connect(new WsBridgeTransport()));
+        }}
       >
         Connect
       </button>
@@ -1000,7 +1077,10 @@
                   type="button"
                   class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
                   disabled={busyAction}
-                  onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
+                  onclick={() => {
+                    manualDisconnect = false;
+                    void runAction(() => client.connect(new WsBridgeTransport()));
+                  }}
                 >
                   Local Bridge
                 </button>
@@ -1009,7 +1089,10 @@
                     type="button"
                     class="btn btn-xs sm:btn-sm aero-gel-btn"
                     disabled={busyAction}
-                    onclick={() => runAction(() => client.connect(new WebSerialTransport()))}
+                    onclick={() => {
+                      manualDisconnect = false;
+                      void runAction(() => client.connect(new WebSerialTransport()));
+                    }}
                   >
                     Web Serial
                   </button>
@@ -1034,11 +1117,30 @@
                 <button
                   type="button"
                   class="btn btn-xs sm:btn-sm aero-btn-berry"
-                  onclick={() => client.disconnect()}
+                  onclick={() => {
+                    manualDisconnect = true;
+                    void client.disconnect();
+                  }}
                 >
                   Disconnect
                 </button>
               {/if}
+            </div>
+
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <div>
+                <div class="text-sm font-medium">Auto-Connect & Reconnect</div>
+                <div class="text-xs text-base-content/65">
+                  Automatically connect when earbuds power on
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                class="toggle aero-toggle"
+                checked={autoConnect}
+                aria-label="Auto-Connect & Reconnect"
+                onchange={(e) => setAutoConnect((e.target as HTMLInputElement).checked)}
+              />
             </div>
 
             <div class="divider my-0 opacity-20"></div>
