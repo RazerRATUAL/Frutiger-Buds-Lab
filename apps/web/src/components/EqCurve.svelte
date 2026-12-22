@@ -57,8 +57,8 @@
     <svg viewBox={`0 0 ${W} ${H}`} class="h-full w-full" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="eqPearlRoseFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.34" />
-          <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0.0" />
+          <stop offset="0%" stop-color="#D9899E" stop-opacity="0.38" />
+          <stop offset="100%" stop-color="#D9899E" stop-opacity="0.0" />
         </linearGradient>
         <filter id="eqPearlRoseGlow" x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation="2.5" result="blur" />
@@ -78,7 +78,7 @@
       <path
         d={linePath}
         fill="none"
-        stroke="var(--color-primary)"
+        stroke="#D9899E"
         stroke-width="3"
         stroke-linecap="round"
         filter="url(#eqPearlRoseGlow)"
@@ -87,8 +87,8 @@
 
     {#each points as pt}
       <span
-        class="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm"
-        style={`left: ${pt.leftPct}%; top: ${pt.topPct}%; background: var(--color-base-100); border-color: var(--color-primary);`}
+        class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-white/95"
+        style={`left: ${pt.leftPct}%; top: ${pt.topPct}%; background: linear-gradient(180deg, #FFF9F7 0%, #e5a3b7 48%, #cb718d 100%); box-shadow: 0 0 8px rgba(217, 137, 158, 0.55);`}
       ></span>
     {/each}
   </div>

@@ -865,7 +865,6 @@ export class FreeBudsClient {
         [2, code],
       ]),
       '2BB4',
-      24,
     );
     this.patch((d) => {
       d.spatialAudio.mode = mode;
@@ -881,7 +880,6 @@ export class FreeBudsClient {
         [3, code],
       ]),
       '2BB4',
-      24,
     );
     this.patch((d) => {
       d.spatialAudio.effect = effect;
@@ -896,7 +894,6 @@ export class FreeBudsClient {
         [2, enabled ? 1 : 0],
       ]),
       '2BB4',
-      27,
     );
     this.patch((d) => {
       d.features.conversationAwareness = enabled;
@@ -911,7 +908,6 @@ export class FreeBudsClient {
         [2, enabled ? 1 : 0],
       ]),
       '2BB4',
-      5,
     );
     this.patch((d) => {
       d.features.singleBudAnc = enabled;

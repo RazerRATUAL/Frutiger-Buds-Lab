@@ -103,4 +103,45 @@ describe('FreeBudsClient End-to-End (MockFreeBudsTransport)', () => {
     expect(client.getState().anc.mode).toBe('awareness');
     expect(client.getState().connection.syncNote).toContain('Synced external changes');
   });
+
+  it('resolves 0x2BB4 Spatial Audio writes when firmware replies with ACK TLV 0x7F (no tag 1)', async () => {
+    const baseTransport = new MockFreeBudsTransport();
+    const listeners = new Set<(chunk: Uint8Array) => void>();
+    const unsub = baseTransport.onData((c) => {
+      for (const cb of listeners) cb(c);
+    });
+    const exactAckTransport = {
+      name: 'ACK-only 2BB4 Mock',
+      get isConnected() {
+        return baseTransport.isConnected;
+      },
+      connect: () => baseTransport.connect(),
+      disconnect: () => baseTransport.disconnect(),
+      onData(cb: (chunk: Uint8Array) => void) {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+      onDisconnect: (cb: (reason?: string) => void) => baseTransport.onDisconnect(cb),
+      async write(data: Uint8Array) {
+        const frame = decodeFrame(data);
+        const is2bb4Write =
+          frame.cmd === '2BB4' &&
+          ((frame.params.get(2)?.length ?? 0) > 0 || (frame.params.get(3)?.length ?? 0) > 0);
+        if (is2bb4Write) {
+          const ack = encodeFrame('2BB4', [[0x7f, hexToBytes('000186a0')]]);
+          for (const cb of listeners) cb(ack);
+          return;
+        }
+        return baseTransport.write(data);
+      },
+    };
+
+    const client = new FreeBudsClient();
+    await client.connect(exactAckTransport);
+    await client.setSpatialAudioMode('fixed');
+    await client.setSpatialAudioEffect('cinema');
+    expect(client.getState().spatialAudio.mode).toBe('fixed');
+    expect(client.getState().spatialAudio.effect).toBe('cinema');
+    unsub();
+  });
 });

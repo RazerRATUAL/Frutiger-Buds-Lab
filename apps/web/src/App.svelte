@@ -24,9 +24,28 @@
   } from '@freebuds/transport-webserial';
   import { onDestroy, onMount } from 'svelte';
   import AeroBackdrop from './components/AeroBackdrop.svelte';
+  import AeroSelect, { type AeroSelectOption } from './components/AeroSelect.svelte';
   import BatteryRing from './components/BatteryRing.svelte';
   import EarbudsHero from './components/EarbudsHero.svelte';
   import EqCurve from './components/EqCurve.svelte';
+
+  const EQ_SLOT_OPTIONS: AeroSelectOption[] = [
+    { value: 100, label: 'Earbud Slot 1' },
+    { value: 101, label: 'Earbud Slot 2' },
+    { value: 102, label: 'Earbud Slot 3' },
+  ];
+
+  const TAP_OPTIONS: AeroSelectOption[] = Object.entries(TAP_ACTION_LABELS).map(
+    ([code, label]) => ({ value: Number(code), label }),
+  );
+
+  const ANC_CYCLE_OPTIONS: AeroSelectOption[] = Object.entries(ANC_CYCLE_LABELS).map(
+    ([code, label]) => ({ value: Number(code), label }),
+  );
+
+  const SWIPE_OPTIONS: AeroSelectOption[] = Object.entries(SWIPE_ACTION_LABELS).map(
+    ([code, label]) => ({ value: Number(code), label }),
+  );
 
   type TabId = 'overview' | 'sound' | 'controls' | 'devices' | 'settings';
   type AeroTheme = 'frutiger-aero' | 'frutiger-dusk';
@@ -241,71 +260,72 @@
 <div class="aero-canvas text-base-content">
   <AeroBackdrop />
 
-  <main class="relative z-10 mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:py-7">
-    <!-- Shrink-Wrapped Floating Top Header -->
-    <div class="mb-3 flex justify-center">
-      <header class="aero-panel inline-flex w-fit flex-wrap items-center justify-center gap-3 rounded-full px-3.5 py-2">
-        <div class="flex items-center gap-2.5">
-          <div class="aero-logo-orb shrink-0">
-            <img
-              src="/assets/applogo.jpg"
-              alt="FreeBuds Neo Logo"
-              class="h-full w-full rounded-full object-cover"
-            />
-          </div>
-          <h1 class="truncate text-base font-bold tracking-tight sm:text-lg">
-            FreeBuds Neo
-          </h1>
-          <span
-            class="inline-block h-2 w-2 shrink-0 rounded-full transition-all"
-            style={statusDotStyle}
-            title={statusTitle}
-            aria-label={statusTitle}
-          ></span>
-        </div>
-
-        <div class="flex items-center gap-1.5">
-          {#if !isConnected}
-            <button
-              type="button"
-              class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
-              disabled={busyAction}
-              onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
-            >
-              Connect
-            </button>
-            <button
-              type="button"
-              class="btn btn-xs sm:btn-sm aero-gel-btn"
-              disabled={busyAction}
-              onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
-            >
-              Demo
-            </button>
-          {/if}
-
-          <button
-            type="button"
-            class="btn btn-sm btn-circle aero-gel-btn"
-            aria-label="Toggle theme"
-            title={theme === 'frutiger-aero' ? 'Switch to Dusk Rosé Theme' : 'Switch to Pearl Rose Theme'}
-            onclick={() =>
-              applyTheme(theme === 'frutiger-aero' ? 'frutiger-dusk' : 'frutiger-aero')}
-          >
-            {#if theme === 'frutiger-dusk'}
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            {:else}
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-            {/if}
-          </button>
-        </div>
-      </header>
+  <!-- Top-Left Brand & Quick Connect Cluster -->
+  <div class="fixed top-4 left-4 z-30 flex items-center gap-2.5">
+    <div class="aero-logo-orb shrink-0">
+      <img
+        src="/assets/applogo.jpg"
+        alt="FreeBuds Neo Logo"
+        class="h-full w-full rounded-full object-cover"
+      />
     </div>
+    <h1
+      class="text-sm font-bold tracking-tight sm:text-base"
+      style="text-shadow: 0 1px 4px rgba(90, 30, 52, 0.48);"
+    >
+      FreeBuds Neo
+    </h1>
+    <span
+      class="inline-block h-2 w-2 shrink-0 rounded-full transition-all"
+      style={statusDotStyle}
+      title={statusTitle}
+      aria-label={statusTitle}
+    ></span>
+
+    {#if !isConnected}
+      <button
+        type="button"
+        class="btn btn-xs sm:btn-sm aero-gel-btn aero-gel-btn-primary"
+        disabled={busyAction}
+        onclick={() => runAction(() => client.connect(new WsBridgeTransport()))}
+      >
+        Connect
+      </button>
+      <button
+        type="button"
+        class="btn btn-xs sm:btn-sm aero-gel-btn"
+        disabled={busyAction}
+        onclick={() => runAction(() => client.connect(new MockFreeBudsTransport()))}
+      >
+        Demo
+      </button>
+    {/if}
+  </div>
+
+  <!-- Top-Right Theme Toggle -->
+  <div class="fixed top-4 right-4 z-30">
+    <button
+      type="button"
+      class="btn btn-sm btn-circle aero-gel-btn"
+      aria-label="Toggle theme"
+      title={theme === 'frutiger-aero' ? 'Switch to Dusk Rosé Theme' : 'Switch to Pearl Rose Theme'}
+      onclick={() =>
+        applyTheme(theme === 'frutiger-aero' ? 'frutiger-dusk' : 'frutiger-aero')}
+    >
+      {#if theme === 'frutiger-dusk'}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      {:else}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      {/if}
+    </button>
+  </div>
+
+  <main class="relative z-10 mx-auto max-w-5xl px-4 pt-16 pb-5 sm:px-6 lg:pt-5 lg:pb-7">
 
     {#if fb.connection.error}
       <div role="alert" class="alert aero-panel mb-4 rounded-2xl py-2.5 text-sm text-base-content">
@@ -585,15 +605,17 @@
             <div class="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                class="input input-sm border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+                class="input input-sm rounded-full border border-white/45 bg-white/15 backdrop-blur-sm shadow-sm"
                 bind:value={eqSlotName}
                 placeholder="Preset name"
               />
-              <select class="select select-sm border-0 bg-white/15 backdrop-blur-sm shadow-sm" bind:value={eqSlotId}>
-                <option value={100}>Earbud Slot 1</option>
-                <option value={101}>Earbud Slot 2</option>
-                <option value={102}>Earbud Slot 3</option>
-              </select>
+              <AeroSelect
+                value={eqSlotId}
+                options={EQ_SLOT_OPTIONS}
+                fullWidth={false}
+                ariaLabel="Earbud EQ slot"
+                onchange={(v) => (eqSlotId = v)}
+              />
               <button
                 type="button"
                 class="btn btn-sm aero-gel-btn aero-gel-btn-primary"
@@ -668,12 +690,12 @@
               {#each ['default', 'theater', 'cinema', 'concert_hall'] as SpatialAudioEffect[] as eff}
                 <button
                   type="button"
-                  class={`aero-panel flex flex-col items-start rounded-2xl p-3 text-left transition-all ${fb.spatialAudio.effect === eff ? 'bg-primary/15 shadow-[0_0_20px_rgba(166,77,104,0.22)]' : 'hover:bg-base-100/50'}`}
+                  class={`aero-panel aero-option-card flex flex-col items-start rounded-2xl p-3 text-left ${fb.spatialAudio.effect === eff ? 'aero-option-card-active' : ''}`}
                   disabled={!isConnected || busyAction}
                   onclick={() => runAction(() => client.setSpatialAudioEffect(eff))}
                 >
                   <strong class="text-sm">{STAGE_META[eff].title}</strong>
-                  <span class="mt-0.5 text-xs text-base-content/70">{STAGE_META[eff].desc}</span>
+                  <span class={`mt-0.5 text-xs ${fb.spatialAudio.effect === eff ? 'text-white/90' : 'text-base-content/70'}`}>{STAGE_META[eff].desc}</span>
                 </button>
               {/each}
             </div>
@@ -688,7 +710,7 @@
               {#each ['sound_quality_ldac', 'connection_priority'] as SoundQualityPriority[] as pref}
                 <button
                   type="button"
-                  class={`aero-panel flex flex-col items-start rounded-2xl p-3.5 text-left transition-all ${fb.features.soundQualityPriority === pref ? 'bg-primary/15 shadow-[0_0_20px_rgba(166,77,104,0.22)]' : 'hover:bg-base-100/50'}`}
+                  class={`aero-panel aero-option-card flex flex-col items-start rounded-2xl p-3.5 text-left ${fb.features.soundQualityPriority === pref ? 'aero-option-card-active' : ''}`}
                   disabled={!isConnected || busyAction}
                   onclick={() => runAction(() => client.setSoundQualityPriority(pref))}
                 >
@@ -697,7 +719,7 @@
                       ? 'Prioritize Sound Quality (LDAC)'
                       : 'Prioritize Connection Quality (AAC/SBC)'}
                   </strong>
-                  <span class="mt-0.5 text-xs text-base-content/70">
+                  <span class={`mt-0.5 text-xs ${fb.features.soundQualityPriority === pref ? 'text-white/90' : 'text-base-content/70'}`}>
                     {pref === 'sound_quality_ldac'
                       ? 'Up to 990 kbps high-res audio (native on Linux PipeWire)'
                       : 'Maximum stability in crowded RF environments'}
@@ -715,64 +737,40 @@
             <h2 class="card-title text-base">Tap Gestures</h2>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
               <span class="text-sm font-medium">Double-Tap Left</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.doubleTapLeft}
+                options={TAP_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setDoubleTap('left', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Double-Tap Left"
+                onchange={(v) => runAction(() => client.setDoubleTap('left', v))}
+              />
 
               <span class="text-sm font-medium">Double-Tap Right</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.doubleTapRight}
+                options={TAP_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setDoubleTap('right', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Double-Tap Right"
+                onchange={(v) => runAction(() => client.setDoubleTap('right', v))}
+              />
 
               <span class="text-sm font-medium">Triple-Tap Left</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.tripleTapLeft}
+                options={TAP_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setTripleTap('left', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Triple-Tap Left"
+                onchange={(v) => runAction(() => client.setTripleTap('left', v))}
+              />
 
               <span class="text-sm font-medium">Triple-Tap Right</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.tripleTapRight}
+                options={TAP_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setTripleTap('right', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Triple-Tap Right"
+                onchange={(v) => runAction(() => client.setTripleTap('right', v))}
+              />
             </div>
           </div>
         </div>
@@ -782,64 +780,40 @@
             <h2 class="card-title text-base">Press & Hold / Swipe</h2>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-center">
               <span class="text-sm font-medium">Press & Hold Left</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.longTapLeft}
+                options={TAP_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setLongTap('left', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Press & Hold Left"
+                onchange={(v) => runAction(() => client.setLongTap('left', v))}
+              />
 
               <span class="text-sm font-medium">Press & Hold Right</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.longTapRight}
+                options={TAP_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setLongTap('right', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(TAP_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Press & Hold Right"
+                onchange={(v) => runAction(() => client.setLongTap('right', v))}
+              />
 
               <span class="text-sm font-medium">ANC Cycle (Left)</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.ancCycleLeft}
+                options={ANC_CYCLE_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setAncCycle('left', Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(ANC_CYCLE_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="ANC Cycle (Left)"
+                onchange={(v) => runAction(() => client.setAncCycle('left', v))}
+              />
 
               <span class="text-sm font-medium">Stem Swipe</span>
-              <select
-                class="select select-sm w-full border-0 bg-white/15 backdrop-blur-sm shadow-sm"
+              <AeroSelect
                 value={fb.gestures.swipe}
+                options={SWIPE_OPTIONS}
                 disabled={!isConnected || busyAction}
-                onchange={(e) =>
-                  runAction(() =>
-                    client.setSwipeGesture(Number((e.target as HTMLSelectElement).value)),
-                  )}
-              >
-                {#each Object.entries(SWIPE_ACTION_LABELS) as [code, label]}
-                  <option value={Number(code)}>{label}</option>
-                {/each}
-              </select>
+                ariaLabel="Stem Swipe"
+                onchange={(v) => runAction(() => client.setSwipeGesture(v))}
+              />
             </div>
           </div>
         </div>

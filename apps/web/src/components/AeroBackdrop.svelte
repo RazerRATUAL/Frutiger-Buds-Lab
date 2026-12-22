@@ -240,7 +240,7 @@
   <img
     src="/assets/frutiger/foreground-1.png"
     alt=""
-    class="aero-grass absolute bottom-0 inset-x-0 w-full max-h-48 sm:max-h-60 object-cover opacity-80 pointer-events-none z-0"
+    class="aero-grass absolute bottom-0 inset-x-0 w-full h-auto max-h-52 sm:max-h-60 object-cover object-bottom opacity-90 pointer-events-none z-0"
     draggable="false"
   />
   <img
@@ -517,8 +517,8 @@
   }
 
   @keyframes aeroGrassSway {
-    0% { transform: translate3d(-4px, 0, 0) scale(1.01); }
-    100% { transform: translate3d(4px, 0, 0) scale(1.02); }
+    0% { transform: translate3d(-3px, 0, 0); }
+    100% { transform: translate3d(3px, 0, 0); }
   }
 
   @keyframes aeroLeafSway {

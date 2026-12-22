@@ -10,7 +10,7 @@
   --color-base-100: #FBF4F6;
   --color-base-200: #F4E4EA;
   --color-base-300: #EAD1DC;
-  --color-base-content: #36212A;
+  --color-base-content: #FFF9F7;
 
   --color-primary: #C96F8B;
   --color-primary-content: #FFF9F7;
@@ -22,7 +22,7 @@
   --color-accent-content: #FFF9F7;
 
   --color-neutral: #EAD9D7;
-  --color-neutral-content: #36212A;
+  --color-neutral-content: #FFF9F7;
 
   --color-info: #C96F8B;
   --color-info-content: #FFF9F7;
@@ -139,15 +139,15 @@ body {
   position: relative;
   border: 1.5px solid rgba(255, 255, 255, 0.88);
   background: linear-gradient(180deg,
-      rgba(255, 255, 255, 0.28) 0%,
-      rgba(255, 246, 250, 0.14) 55%,
-      rgba(255, 240, 246, 0.20) 100%);
+      rgba(206, 134, 158, 0.26) 0%,
+      rgba(182, 106, 132, 0.18) 55%,
+      rgba(196, 120, 146, 0.24) 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     0 4px 14px rgba(120, 54, 78, 0.08);
   backdrop-filter: blur(5px) saturate(1.85) brightness(1.06);
   -webkit-backdrop-filter: blur(5px) saturate(1.85) brightness(1.06);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 3px rgba(88, 30, 52, 0.45);
 }
 
 .aero-panel::before {
@@ -202,10 +202,11 @@ body {
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.72) !important;
   border-radius: 9999px !important;
-  color: #36212A;
+  color: #FFF9F7 !important;
+  text-shadow: 0 1px 2px rgba(88, 30, 52, 0.45);
   background: linear-gradient(180deg,
-      rgba(255, 255, 255, 0.34) 0%,
-      rgba(255, 242, 246, 0.18) 100%);
+      rgba(212, 138, 162, 0.34) 0%,
+      rgba(184, 106, 132, 0.24) 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     0 2px 6px rgba(102, 56, 70, 0.08);
@@ -348,6 +349,40 @@ body {
   color: #FFF9F7 !important;
 }
 
+.aero-option-card {
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.aero-option-card:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 14px rgba(201, 111, 139, 0.18);
+}
+
+.aero-option-card:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.aero-option-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.aero-option-card-active {
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  color: #FFF9F7 !important;
+  text-shadow: 0 1px 2px rgba(72, 20, 40, 0.35);
+  background: linear-gradient(180deg,
+      #e5a3b7 0%,
+      #cb718d 52%,
+      #b05673 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 4px 14px rgba(176, 86, 115, 0.25) !important;
+}
+
 /* ==========================================================================
    Buds-Derived Status Pills
    ========================================================================== */
@@ -366,8 +401,9 @@ body {
 }
 
 .aero-pill-pistachio {
-  background: rgba(201, 111, 139, 0.18);
-  color: #36212A;
+  background: rgba(196, 108, 136, 0.36);
+  color: #FFF9F7;
+  text-shadow: 0 1px 2px rgba(88, 30, 52, 0.38);
 }
 
 [data-theme="frutiger-dusk"] .aero-pill-pistachio {
@@ -377,8 +413,9 @@ body {
 }
 
 .aero-pill-rose {
-  background: rgba(201, 111, 139, 0.18);
-  color: #36212A;
+  background: rgba(196, 108, 136, 0.36);
+  color: #FFF9F7;
+  text-shadow: 0 1px 2px rgba(88, 30, 52, 0.38);
 }
 
 [data-theme="frutiger-dusk"] .aero-pill-rose {
@@ -388,8 +425,9 @@ body {
 }
 
 .aero-pill-champagne {
-  background: rgba(201, 111, 139, 0.09);
-  color: #36212A;
+  background: rgba(184, 112, 136, 0.24);
+  color: #FFF9F7;
+  text-shadow: 0 1px 2px rgba(88, 30, 52, 0.38);
 }
 
 [data-theme="frutiger-dusk"] .aero-pill-champagne {
@@ -499,7 +537,146 @@ body {
 }
 
 .aero-tab:hover {
-  background: rgba(255, 250, 249, 0.65);
+  background: rgba(255, 250, 249, 0.22);
+}
+
+/* ==========================================================================
+   Custom Frutiger Aero Crystal-Glass Dropdowns (AeroSelect)
+   ========================================================================== */
+.aero-select-trigger {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2.1rem;
+  padding: 0 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  color: #FFF9F7;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(88, 30, 52, 0.45);
+  background: linear-gradient(180deg,
+      rgba(212, 138, 162, 0.34) 0%,
+      rgba(184, 106, 132, 0.24) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 2px 6px rgba(102, 56, 70, 0.08);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aero-select-trigger::before {
+  content: '';
+  position: absolute;
+  inset: 2px 6px auto 6px;
+  height: 44%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.aero-select-trigger>* {
+  position: relative;
+  z-index: 1;
+}
+
+.aero-select-trigger:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 3px 10px rgba(166, 77, 104, 0.16);
+}
+
+.aero-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+[data-theme="frutiger-dusk"] .aero-select-trigger {
+  border-color: rgba(255, 236, 244, 0.36);
+  background: linear-gradient(180deg,
+      rgba(255, 240, 248, 0.16) 0%,
+      rgba(48, 26, 38, 0.18) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(249, 236, 238, 0.2),
+    0 2px 8px rgba(12, 6, 10, 0.16);
+}
+
+[data-theme="frutiger-dusk"] .aero-select-trigger::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 100%);
+}
+
+.aero-select-menu {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.375rem;
+  max-height: 16rem;
+  overflow-y: auto;
+  border-radius: 1.25rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg,
+      rgba(212, 138, 162, 0.72) 0%,
+      rgba(184, 106, 132, 0.66) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 10px 28px rgba(120, 54, 78, 0.24);
+  backdrop-filter: blur(14px) saturate(1.7);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+}
+
+[data-theme="frutiger-dusk"] .aero-select-menu {
+  border-color: rgba(255, 236, 244, 0.34);
+  background: linear-gradient(180deg,
+      rgba(52, 28, 41, 0.80) 0%,
+      rgba(32, 16, 25, 0.84) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(249, 236, 238, 0.2),
+    0 12px 30px rgba(12, 6, 10, 0.42);
+  backdrop-filter: blur(14px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+}
+
+.aero-select-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.42rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: #FFF9F7;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  text-shadow: 0 1px 2px rgba(72, 20, 40, 0.38);
+  cursor: pointer;
+  transition: background 0.12s ease, filter 0.12s ease;
+}
+
+.aero-select-item:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.aero-select-item-active {
+  border-color: rgba(255, 255, 255, 0.65);
+  color: #FFF9F7;
+  background: linear-gradient(180deg,
+      #e5a3b7 0%,
+      #cb718d 52%,
+      #b05673 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 2px 8px rgba(176, 86, 115, 0.25);
 }
 
 [data-theme="frutiger-dusk"] .aero-tab:hover {
@@ -573,16 +750,20 @@ body {
 
 .eq-vertical-range:focus-visible::-webkit-slider-thumb {
   box-shadow: 0 0 0 4px rgba(166, 77, 104, 0.28), 0 2px 8px rgba(166, 77, 104, 0.42);
+  box-shadow: 0 0 0 4px rgba(217, 137, 158, 0.38), 0 2px 6px rgba(203, 113, 141, 0.35);
 }
 
 .eq-vertical-range:focus-visible::-moz-range-thumb {
   box-shadow: 0 0 0 4px rgba(166, 77, 104, 0.28), 0 2px 8px rgba(166, 77, 104, 0.42);
+  box-shadow: 0 0 0 4px rgba(217, 137, 158, 0.38), 0 2px 6px rgba(203, 113, 141, 0.35);
 }
 
 .eq-vertical-range::-webkit-slider-runnable-track {
   width: 6px;
   border-radius: 9999px;
   background: linear-gradient(180deg, rgba(201, 111, 139, 0.45), rgba(234, 209, 220, 0.85));
+  background: rgba(217, 137, 158, 0.48);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45);
 }
 
 .eq-vertical-range::-webkit-slider-thumb {
@@ -593,14 +774,18 @@ body {
   margin-left: -6px;
   border-radius: 9999px;
   background: linear-gradient(180deg, #FFF9F7 0%, #d6859d 52%, #b9607c 100%);
+  background: linear-gradient(180deg, #FFF9F7 0%, #e5a3b7 48%, #cb718d 100%);
   border: 1.5px solid rgba(255, 255, 255, 0.95);
   box-shadow: 0 2px 8px rgba(201, 111, 139, 0.42);
+  box-shadow: 0 2px 6px rgba(203, 113, 141, 0.35);
 }
 
 .eq-vertical-range::-moz-range-track {
   width: 6px;
   border-radius: 9999px;
   background: linear-gradient(180deg, rgba(201, 111, 139, 0.45), rgba(234, 209, 220, 0.85));
+  background: rgba(217, 137, 158, 0.48);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45);
 }
 
 .eq-vertical-range::-moz-range-thumb {
@@ -608,6 +793,8 @@ body {
   height: 18px;
   border-radius: 9999px;
   background: linear-gradient(180deg, #FFF9F7 0%, #d6859d 52%, #b9607c 100%);
+  background: linear-gradient(180deg, #FFF9F7 0%, #e5a3b7 48%, #cb718d 100%);
   border: 1.5px solid rgba(255, 255, 255, 0.95);
   box-shadow: 0 2px 8px rgba(201, 111, 139, 0.42);
+  box-shadow: 0 2px 6px rgba(203, 113, 141, 0.35);
 }
