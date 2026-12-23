@@ -38,7 +38,7 @@ interface PendingRequest {
 }
 
 const HW_HASH_KEY = 'fbneo_last_known_hw_hash';
-const BACKOFF_DELAYS_MS = [2000, 4000, 8000, 16000, 30000];
+const BACKOFF_DELAYS_MS = [10000, 30000];
 
 const ANC_MODE_TO_BYTE: Record<AncMode, number> = {
   off: 0,

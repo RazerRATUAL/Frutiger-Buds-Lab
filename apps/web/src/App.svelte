@@ -96,10 +96,14 @@
 
   let unsub: (() => void) | null = null;
   let autoProbeTimer: ReturnType<typeof setInterval> | null = null;
+  let autoConnectFailures = 0;
 
   function setAutoConnect(next: boolean): void {
     autoConnect = next;
-    if (next) manualDisconnect = false;
+    if (next) {
+      manualDisconnect = false;
+      autoConnectFailures = 0;
+    }
     try {
       localStorage.setItem(AUTO_CONNECT_KEY, next ? '1' : '0');
     } catch {
@@ -115,8 +119,12 @@
       !autoConnect ||
       manualDisconnect ||
       busyAction ||
+      autoConnectFailures >= 3 ||
       fb.connection.status !== 'disconnected'
     ) {
+      return;
+    }
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
       return;
     }
 
@@ -128,9 +136,31 @@
         cache: 'no-store',
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { ok?: boolean; btConnected?: boolean };
-      if (data.ok && data.btConnected && !manualDisconnect && fb.connection.status === 'disconnected') {
-        await runAction(() => client.connect(new WsBridgeTransport()));
+      const data = (await res.json()) as {
+        ok?: boolean;
+        btConnected?: boolean;
+        rfcommCooldown?: boolean;
+      };
+      if (!data.btConnected) {
+        autoConnectFailures = 0;
+        return;
+      }
+      if (
+        data.ok &&
+        data.btConnected &&
+        !data.rfcommCooldown &&
+        !manualDisconnect &&
+        fb.connection.status === 'disconnected'
+      ) {
+        busyAction = true;
+        try {
+          await client.connect(new WsBridgeTransport());
+          autoConnectFailures = 0;
+        } catch {
+          autoConnectFailures += 1;
+        } finally {
+          busyAction = false;
+        }
       }
     } catch {
       // Silent ignore when bridge isn't running or earbuds are sleeping in case
@@ -141,6 +171,7 @@
 
   function handleVisibilityChange(): void {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      autoConnectFailures = 0;
       void probeBridgeAndAutoConnect();
     }
   }
@@ -199,7 +230,7 @@
     void probeBridgeAndAutoConnect();
     autoProbeTimer = setInterval(() => {
       void probeBridgeAndAutoConnect();
-    }, 4000);
+    }, 15000);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
     }
@@ -363,6 +394,7 @@
         disabled={busyAction}
         onclick={() => {
           manualDisconnect = false;
+          autoConnectFailures = 0;
           void runAction(() => client.connect(new WsBridgeTransport()));
         }}
       >

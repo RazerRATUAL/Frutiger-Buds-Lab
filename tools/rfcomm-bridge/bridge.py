@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
 Zero-dependency WebSocket <-> Bluetooth RFCOMM shared hub + PWA HTTP server
-+ background 0x5A battery/ANC monitor & low-battery desktop notifier for HUAWEI FreeBuds Neo.
++ polite peek-and-release 0x5A monitor & low-battery notifier for HUAWEI FreeBuds Neo.
 
-Allows browsers, the KDE Plasma system tray, and background low-battery notifications
-to share a single AF_BLUETOOTH RFCOMM Channel 1 socket with zero socket contention.
+Designed to coexist peacefully with dual-device multipoint (e.g. Android/iOS phone):
+- Holds RFCOMM Channel 1 ONLY while a browser client is actively open, or for ~1.5s
+  during an on-demand tray action / infrequent background battery peek.
+- Backs off for 30s whenever RFCOMM is busy or reset by peer so it never fights
+  your phone for control channel ownership.
 
 Usage:
   python3 tools/rfcomm-bridge/bridge.py [--mac E4:DC:43:0A:78:38] [--channel 1] [--port 17420] [--serve apps/web/dist]
@@ -299,10 +302,14 @@ async def read_ws_frame(reader: asyncio.StreamReader) -> tuple[int, bytes] | Non
 
 
 # =============================================================================
-# Shared RFCOMM Hub + Live State Monitor
+# Shared RFCOMM Hub + Polite Peek-and-Release Monitor
 # =============================================================================
 
 class RfcommHub:
+    COOLDOWN_SEC = 30.0
+    BG_CHECK_INTERVAL_SEC = 15.0
+    BG_PEEK_INTERVAL_SEC = 180.0
+
     def __init__(
         self,
         mac: str | None,
@@ -323,6 +330,7 @@ class RfcommHub:
         self._bg_task: asyncio.Task[None] | None = None
         self._bt_cache_ts = 0.0
         self._bt_cache_val = False
+        self._cooldown_until = 0.0
         self._parser = StreamParser5A()
         self._anc_event = asyncio.Event()
         self._bat_event = asyncio.Event()
@@ -352,6 +360,24 @@ class RfcommHub:
             self.mac = find_freebuds_mac()
         return self.mac
 
+    def in_cooldown(self) -> bool:
+        return time.monotonic() < self._cooldown_until
+
+    def _trigger_cooldown(self, seconds: float = COOLDOWN_SEC) -> None:
+        self._cooldown_until = max(self._cooldown_until, time.monotonic() + seconds)
+
+    def _clear_battery_state(self) -> None:
+        if self.notifier is not None:
+            self.notifier.reset()
+        self.state["battery"] = {
+            "left": None,
+            "right": None,
+            "case": None,
+            "leftCharging": False,
+            "rightCharging": False,
+            "caseCharging": False,
+        }
+
     async def check_bt_connected(self) -> bool:
         if self.sock is not None:
             return True
@@ -372,7 +398,19 @@ class RfcommHub:
             )
             stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=2.5)
             text = stdout.decode("utf-8", errors="ignore")
-            connected = "Connected: yes" in text
+            if "BREDR.Connected:" in text:
+                connected = "BREDR.Connected: yes" in text
+            else:
+                connected = "Connected: yes" in text
+
+            # Passive zero-RFCOMM battery hint if BlueZ reports it while no 0x5A data is cached
+            if connected and self.state["battery"]["left"] is None and self.state["battery"]["right"] is None:
+                m = re.search(r"Battery Percentage:\s+0x[0-9a-fA-F]+\s+\((\d+)\)", text)
+                if m:
+                    pct = int(m.group(1))
+                    if 0 <= pct <= 100:
+                        self.state["battery"]["left"] = pct
+                        self.state["battery"]["right"] = pct
         except Exception:
             connected = False
         self._bt_cache_ts = time.monotonic()
@@ -385,6 +423,7 @@ class RfcommHub:
             "mac": self.mac,
             "btConnected": bt_connected,
             "rfcommConnected": self.sock is not None,
+            "rfcommCooldown": self.in_cooldown(),
             "clients": len(self.clients),
             "battery": dict(self.state["battery"]),
             "anc": dict(self.state["anc"]),
@@ -426,24 +465,29 @@ class RfcommHub:
                 self.state["updatedAt"] = time.strftime("%H:%M:%S")
                 self._anc_event.set()
 
-    async def add_client(self, writer: asyncio.StreamWriter) -> None:
+    def _cancel_idle_close(self) -> None:
         if self._idle_close_task is not None:
             self._idle_close_task.cancel()
             self._idle_close_task = None
+
+    def _schedule_idle_close(self, delay: float = 2.0) -> None:
+        if not self.clients and self.sock is not None:
+            self._cancel_idle_close()
+            self._idle_close_task = asyncio.create_task(self._close_after_grace(delay))
+
+    async def add_client(self, writer: asyncio.StreamWriter) -> None:
+        self._cancel_idle_close()
         self.clients.add(writer)
         await self.ensure_connected()
 
     async def remove_client(self, writer: asyncio.StreamWriter) -> None:
         self.clients.discard(writer)
-        if not self.clients and self.sock is not None and not self.bg_monitor:
-            # 2-second grace window when bg monitor is disabled
-            if self._idle_close_task is not None:
-                self._idle_close_task.cancel()
-            self._idle_close_task = asyncio.create_task(self._close_after_grace())
+        # Always release RFCOMM Channel 1 back to the phone once no browser client is open
+        self._schedule_idle_close(2.0)
 
-    async def _close_after_grace(self) -> None:
+    async def _close_after_grace(self, delay: float = 2.0) -> None:
         try:
-            await asyncio.sleep(2.0)
+            await asyncio.sleep(delay)
             if not self.clients:
                 await self.close_rfcomm()
         except asyncio.CancelledError:
@@ -459,37 +503,34 @@ class RfcommHub:
                 raise RuntimeError("No paired HUAWEI FreeBuds Neo found via bluetoothctl")
 
             loop = asyncio.get_running_loop()
-            last_err: Exception | None = None
-            for attempt in range(3):
-                sock: socket.socket | None = None
-                try:
-                    print(f"[bridge] Opening RFCOMM {mac} ch {self.channel} (attempt {attempt + 1})...")
-                    sock = socket.socket(
-                        socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM
-                    )
-                    sock.setblocking(False)
-                    await asyncio.wait_for(
-                        loop.sock_connect(sock, (mac, self.channel)), timeout=5.0
-                    )
-                    self.sock = sock
-                    self._parser.reset()
-                    self._bt_cache_ts = time.monotonic()
-                    self._bt_cache_val = True
-                    self._reader_task = asyncio.create_task(self._bt_reader_loop())
-                    print(f"[bridge] RFCOMM connected to {mac} (channel {self.channel})")
-                    return
-                except Exception as exc:
-                    last_err = exc
-                    if sock is not None:
-                        try:
-                            sock.close()
-                        except Exception:
-                            pass
-                    await asyncio.sleep(0.4)
-
-            raise RuntimeError(f"RFCOMM connect failed: {last_err}")
+            sock: socket.socket | None = None
+            try:
+                print(f"[bridge] Opening RFCOMM {mac} ch {self.channel}...")
+                sock = socket.socket(
+                    socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM
+                )
+                sock.setblocking(False)
+                await asyncio.wait_for(
+                    loop.sock_connect(sock, (mac, self.channel)), timeout=4.0
+                )
+                self.sock = sock
+                self._cooldown_until = 0.0
+                self._parser.reset()
+                self._bt_cache_ts = time.monotonic()
+                self._bt_cache_val = True
+                self._reader_task = asyncio.create_task(self._bt_reader_loop())
+                print(f"[bridge] RFCOMM connected to {mac} (channel {self.channel})")
+            except Exception as exc:
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+                self._trigger_cooldown()
+                raise RuntimeError(f"RFCOMM connect failed: {exc}") from exc
 
     async def close_rfcomm(self) -> None:
+        self._cancel_idle_close()
         if self._reader_task is not None:
             self._reader_task.cancel()
             self._reader_task = None
@@ -500,7 +541,7 @@ class RfcommHub:
                 pass
             self.sock = None
             self._bt_cache_ts = 0.0
-            print("[bridge] RFCOMM socket closed.")
+            print("[bridge] RFCOMM socket released.")
 
     async def write(self, payload: bytes) -> None:
         async with self._write_lock:
@@ -525,6 +566,15 @@ class RfcommHub:
         except asyncio.TimeoutError:
             pass
 
+    async def peek_status(self) -> None:
+        """Briefly query battery & ANC then release RFCOMM back to the phone."""
+        if self.clients or self.in_cooldown():
+            return
+        try:
+            await self.query_status()
+        finally:
+            self._schedule_idle_close(1.5)
+
     async def set_anc_mode(self, mode: str) -> None:
         if mode not in ANC_MODE_TO_BYTE:
             raise ValueError(f"Invalid ANC mode: {mode!r}")
@@ -540,30 +590,45 @@ class RfcommHub:
             self.state["anc"]["mode"] = mode
 
     async def _bg_monitor_loop(self) -> None:
-        last_poll = 0.0
+        was_bt_connected = False
+        last_peek = 0.0
         try:
             while True:
-                await asyncio.sleep(5.0)
-                if self.sock is None:
-                    bt_ok = await self.check_bt_connected()
-                    if bt_ok:
+                await asyncio.sleep(self.BG_CHECK_INTERVAL_SEC)
+                if self.clients or self.sock is not None:
+                    was_bt_connected = True
+                    continue
+
+                bt_ok = await self.check_bt_connected()
+                if not bt_ok:
+                    if was_bt_connected:
+                        self._clear_battery_state()
+                    was_bt_connected = False
+                    continue
+
+                now = time.monotonic()
+                if not was_bt_connected:
+                    was_bt_connected = True
+                    # Let the phone complete its multipoint handshake first
+                    await asyncio.sleep(4.0)
+                    if not self.clients and not self.in_cooldown():
                         try:
-                            await self.ensure_connected()
-                            await self.query_status()
-                            last_poll = time.monotonic()
+                            await self.peek_status()
+                            last_peek = time.monotonic()
                         except Exception as exc:
-                            print(f"[monitor] Background RFCOMM connect skipped: {exc}")
-                elif not self.clients and (time.monotonic() - last_poll >= 60.0):
+                            print(f"[monitor] Initial peek skipped: {exc}")
+                elif now - last_peek >= self.BG_PEEK_INTERVAL_SEC and not self.in_cooldown():
                     try:
-                        await self.query_status()
-                        last_poll = time.monotonic()
-                    except Exception:
-                        pass
+                        await self.peek_status()
+                        last_peek = time.monotonic()
+                    except Exception as exc:
+                        print(f"[monitor] Periodic peek skipped: {exc}")
         except asyncio.CancelledError:
             return
 
     async def _bt_reader_loop(self) -> None:
         loop = asyncio.get_running_loop()
+        peer_reset = False
         try:
             while self.sock is not None:
                 data = await loop.sock_recv(self.sock, 4096)
@@ -586,6 +651,10 @@ class RfcommHub:
                         self.clients.discard(w)
         except asyncio.CancelledError:
             return
+        except OSError as exc:
+            if exc.errno in (103, 104):
+                peer_reset = True
+            print(f"[bridge] RFCOMM read loop ended: {exc}", file=sys.stderr)
         except Exception as exc:
             print(f"[bridge] RFCOMM read loop ended: {exc}", file=sys.stderr)
         finally:
@@ -596,16 +665,9 @@ class RfcommHub:
                     pass
                 self.sock = None
                 self._bt_cache_ts = 0.0
-            if self.notifier is not None:
-                self.notifier.reset()
-            self.state["battery"] = {
-                "left": None,
-                "right": None,
-                "case": None,
-                "leftCharging": False,
-                "rightCharging": False,
-                "caseCharging": False,
-            }
+            if peer_reset:
+                # Phone took or reset Channel 1; pause retries politely for 30s
+                self._trigger_cooldown()
             for w in list(self.clients):
                 try:
                     w.write(encode_ws_close(1011, "RFCOMM connection dropped"))
@@ -762,6 +824,8 @@ async def handle_client(
                 await send_json(writer, "200 OK", hub.snapshot(bt_connected))
             except Exception as exc:
                 await send_json(writer, "503 Service Unavailable", {"ok": False, "error": str(exc)})
+            finally:
+                hub._schedule_idle_close(1.5)
             return
 
         if raw_path == "/api/refresh" and method == "POST":
@@ -772,6 +836,8 @@ async def handle_client(
                 except Exception as exc:
                     await send_json(writer, "503 Service Unavailable", {"ok": False, "error": str(exc)})
                     return
+                finally:
+                    hub._schedule_idle_close(1.5)
             await send_json(writer, "200 OK", hub.snapshot(bt_connected))
             return
 
